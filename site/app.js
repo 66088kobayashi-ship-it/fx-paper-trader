@@ -40,6 +40,7 @@
   let EP = null, epChart = null, epLines = null;
   let PP = null, ppChart = null, ppLines = null;
   let AL = null, alChart = null, alLines = null;
+  let GT = null, gtChart = null, gtLine = null;
   let rs = { lb: null, side: null, sel: null, target: "usdjpy" };
   let pfChart = null, pfSeries = null;
 
@@ -313,6 +314,7 @@
     document.querySelectorAll("[data-view]").forEach((el) => (el.hidden = el.dataset.view !== view));
     if (tab === "etf") { renderHeader(); return renderEtfPaper(); }
     if (tab === "research") { renderHeader(); return renderResearch(); }
+    renderGotobi();
     if (!D) return;
     renderHeader();
     const S = D[mode];
@@ -587,7 +589,7 @@
   }
 
   async function loadEtfPaper() {
-    [EP, E, PP, AL] = await Promise.all([getJSON("research/etf_paper.json"), getJSON("research/etf.json"), getJSON("research/past.json"), getJSON("research/alpaca.json")]);
+    [EP, E, PP, AL, GT] = await Promise.all([getJSON("research/etf_paper.json"), getJSON("research/etf.json"), getJSON("research/past.json"), getJSON("research/alpaca.json"), getJSON("research/gotobi_paper.json")]);
   }
 
   const CLS = { SPY: "株式", IWM: "株式", EFA: "株式", EEM: "株式", EWJ: "株式", TLT: "債券", IEF: "債券", LQD: "債券", TIP: "債券", EMB: "債券",
@@ -748,6 +750,58 @@
     const w = Object.entries(EP.current_a.weights || {}).sort((a2, b2) => Math.abs(b2[1]) - Math.abs(a2[1])).slice(0, 10)
       .map(([k, v]) => `${k} ${v > 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(0)}%`).join("・");
     $("#etfp-note").innerHTML = `基準価額は開始日を 1 とした値（米ドル建て）。数週間〜数か月の差はほぼ偶然で、判断に使えるのは評価日（${EP.next_review.map(ymd).join("・")}）の結果です。`;
+  }
+
+  // ---------- gotobi_short_v1 forward (FX tab)
+  const sen = (v, s = true) => (v == null ? "—" : `${s ? sign(v) : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}銭`);
+  function renderGotobi() {
+    $("#gt-rules").innerHTML = [
+      `<b>ゴトー日</b>：毎月5・10・15・20・25・30日（2月は末日）。銀行の休業日（土日・祝日・12/31〜1/3）なら前の営業日`,
+      `<b>売買</b>：日本時間4時の1時間足の始値でドル円を売り、10時（9時台の足の終値）に買い戻す。1回ごとにスプレッド0.3銭を差し引く`,
+      `<b>背景</b>：論文（2003〜2019年）ではゴトー日の朝はドル円が上がりやすかったが、2024〜2026年の200回では平均 −4.5銭と逆向きだった。結果を見てから立てた仮説なので、登録日（2026/12/02）より後のデータだけで判定する`,
+      `<b>記録</b>：各営業日の10時30分以降に1回だけ追記し、過去は書き換えない。ゴトー日以外の営業日も同じ時間帯の売りを参考として記録`,
+      `<b>評価</b>：2028/12/31 に平均が0銭以下なら中止。2029/12/31 に平均 > 0 かつ片側 p ≤ 0.05 なら合格（効果が4銭でも、3年で合格する確率は約57%）`,
+      `<b>事前登録</b>：<a href="${preregUrl()}" target="_blank" rel="noopener">PREREGISTRATION.md</a>`,
+    ].map((x) => `<li>${x}</li>`).join("");
+    if (!GT) {
+      $("#gt-sub").textContent = "フォワード";
+      ["#gt-kpis", "#gt-trades"].forEach((q) => ($(q).innerHTML = ""));
+      $("#gt-chart").style.display = "none";
+      $("#gt-note").textContent = "記録を読み込めませんでした。";
+      return;
+    }
+    const g = GT.gotobi, o = GT.other_days;
+    $("#gt-sub").textContent = g.n ? `${ymd(GT.start)}〜${ymd(GT.last_day)}・${g.n}回` : "フォワード・記録開始前";
+    $("#gt-kpis").innerHTML = [
+      kpi("累計", sen(g.total_pips), cls(g.total_pips), g.n ? `1万通貨あたり ${yen(g.yen_per_10k, true)}` : "まだ記録なし"),
+      kpi("1回あたり", sen(g.mean_pips), cls(g.mean_pips), g.n ? `勝率 ${pct(g.win_rate, false, 0)}` : ""),
+      kpi("ゴトー日以外（参考）", sen(o.mean_pips), cls(o.mean_pips), o.n ? `${o.n}日の平均` : ""),
+      kpi("次のゴトー日", ymd(GT.next_gotobi), "", "4時売り・10時買い戻し"),
+    ].join("");
+    const show = GT.cum_pips.length >= 2;
+    $("#gt-chart").style.display = show ? "" : "none";
+    if (show) {
+      if (!gtChart) {
+        gtChart = LC.createChart($("#gt-chart"), { ...base, timeScale: { ...base.timeScale, fixRightEdge: true }, handleScroll: false, handleScale: false });
+        gtLine = gtChart.addSeries(LC.BaselineSeries, {
+          baseValue: { type: "price", price: 0 },
+          topLineColor: C.up, topFillColor1: "rgba(34,197,94,0.28)", topFillColor2: "rgba(34,197,94,0.02)",
+          bottomLineColor: C.down, bottomFillColor1: "rgba(239,68,68,0.02)", bottomFillColor2: "rgba(239,68,68,0.28)",
+          lineWidth: 2, priceLineVisible: false, priceFormat: { type: "custom", minMove: 0.1, formatter: (v) => v.toFixed(1) + "銭" },
+        });
+      }
+      gtLine.setData(GT.cum_pips);
+      gtChart.timeScale().fitContent();
+    }
+    const recent = GT.trades.slice(-10).reverse();
+    $("#gt-trades").innerHTML = recent.length
+      ? `<tr><th>ゴトー日</th><th>売り → 買い戻し</th><th>損益</th></tr>` +
+        recent.map((x) => `<tr><td>${ymd(x.day)}</td><td><small>${x.entry.toFixed(3)} → ${x.exit.toFixed(3)}</small></td><td class="${cls(x.pips)}"><b>${sen(x.pips)}</b></td></tr>`).join("")
+      : "";
+    const miss = GT.missing && GT.missing.length ? `データが欠けて記録できなかった日：${GT.missing.map(ymd).join("・")}。` : "";
+    $("#gt-note").innerHTML = g.n
+      ? `損益はスプレッド0.3銭を引いた後（1銭 = 1万通貨あたり100円）。数十回の結果はほぼ偶然に左右されるので、判断は評価日（${GT.reviews.slice(1).map(ymd).join("・")}）だけで行います。${miss}`
+      : `${ymd(GT.start)}（金）から記録します。各営業日の10時47分・13時47分ごろに更新。${miss}`;
   }
 
   let cyChart = null, cySeries = null, cyBench = null;

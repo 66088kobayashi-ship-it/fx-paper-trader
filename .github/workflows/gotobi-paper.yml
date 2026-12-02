@@ -1,0 +1,65 @@
+name: gotobi-paper
+
+# gotobi_short_v1 (PREREGISTRATION.md): each Japanese business day is recorded once,
+# after 10:30 JST. Append-only; days missed by a failed run are caught up next time.
+on:
+  schedule:
+    - cron: "47 1,4 * * 1-5" # 10:47 and 13:47 JST, Mon-Fri
+  workflow_dispatch:
+
+concurrency:
+  group: fx-gotobi-paper
+  cancel-in-progress: false
+
+jobs:
+  gotobi-paper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements-research.txt
+
+      - run: python -m pytest -q tests/test_gotobi_paper.py
+
+      - run: python -u paper_gotobi.py
+
+      - name: Commit record
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state/gotobi_paper.json site/research/gotobi_paper.json
+          if git diff --cached --quiet; then
+            echo "unchanged"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "gotobi-paper: $(jq -r '.last_day // "init"' state/gotobi_paper.json) [skip ci]"
+            for i in 1 2 3 4 5; do
+              git pull --rebase --autostash && git push && break
+              sleep $((i * 5))
+            done
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Alert on failure
+        if: failure()
+        uses: ./.github/actions/alert
+        with:
+          title: "⚠ ${{ github.workflow }} が失敗"
+          body: "ワークフロー ${{ github.workflow }} が失敗しました。記録は更新していません（前回のまま）。次の実行で未記録の日をまとめて記録します。原因はログを確認してください。"
+
+      - name: Redeploy dashboard
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run update.yml --ref main

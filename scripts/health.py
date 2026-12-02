@@ -15,8 +15,10 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-WORKFLOWS = [("update.yml", "FX 毎時更新", 3), ("etf-paper.yml", "ETF 日次記録", 80), ("research.yml", "週次の検証", 24 * 8)]
+WORKFLOWS = [("update.yml", "FX 毎時更新", 3), ("etf-paper.yml", "ETF 日次記録", 80), ("research.yml", "週次の検証", 24 * 8),
+             ("gotobi-paper.yml", "ゴトー日の記録", 80)]
 ETF_START = "2026-12-02"
+GOTOBI_START = "2026-12-04"
 
 
 def http_json(url: str, token: str | None = None, timeout: int = 30):
@@ -66,6 +68,15 @@ def run_checks(now: datetime, repo: str, token: str | None, api=http_json, probe
                 hard.append(f"ETF フォワードの最新の終値が {etf['last_date']}（{age} 日前）")
         elif today > date.fromisoformat(ETF_START) + timedelta(days=4):
             hard.append("ETF フォワードの記録がまだ始まっていない（開始から4日以上経過）")
+    gt_p = root / "state" / "gotobi_paper.json"
+    if gt_p.exists():
+        gt = json.loads(gt_p.read_text())
+        if gt.get("last_day"):
+            age = (today - date.fromisoformat(gt["last_day"])).days
+            if age > 6:
+                hard.append(f"ゴトー日の記録の最新が {gt['last_day']}（{age} 日前）")
+        elif today > date.fromisoformat(GOTOBI_START) + timedelta(days=4):
+            hard.append("ゴトー日の記録がまだ始まっていない（開始から4日以上経過）")
     # 2b) Alpaca paper trading (M2), once configured
     alp = root / "site" / "research" / "alpaca.json"
     if alp.exists():

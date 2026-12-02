@@ -370,7 +370,8 @@ def test_health_ok_and_stale(tmp_path):
     (tmp_path / "state").mkdir()
     (tmp_path / "state" / "paper_state.json").write_text(json.dumps({"last_bar": "2026-12-09"}))
     (tmp_path / "state" / "etf_paper.json").write_text(json.dumps({"last_date": "2026-12-08"}))
-    good = {"update.yml": 1, "etf-paper.yml": 20, "research.yml": 50}
+    (tmp_path / "state" / "gotobi_paper.json").write_text(json.dumps({"last_day": "2026-12-09"}))
+    good = {"update.yml": 1, "etf-paper.yml": 20, "research.yml": 50, "gotobi-paper.yml": 20}
     hard, soft = health.run_checks(now, "o/r", None, api=_fake_api(good, 0.5, now), probe=lambda u: (True, ""), root=tmp_path)
     assert hard == [] and soft == []
     bad = {**good, "update.yml": 7}
