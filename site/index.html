@@ -51,6 +51,12 @@
     <p class="note" id="ep-bt-note"></p>
   </section>
 
+  <section class="card" data-view="etf" id="ep-past" hidden>
+    <h2>未使用の過去期間での検証 <small>1975〜2006・代用データ</small></h2>
+    <table class="pairs" id="ep-past-table"></table>
+    <p class="note" id="ep-past-note"></p>
+  </section>
+
   <section class="card rules" data-view="etf">
     <h2>ルール（事前登録 v2）</h2>
     <ul id="ep-rules"></ul>
@@ -94,6 +100,19 @@
   <section class="card" data-view="research" hidden>
     <h2>結論 <small id="rs-period"></small></h2>
     <div id="rs-verdict" class="verdict"></div>
+  </section>
+
+  <section class="card" data-view="research" hidden id="past-card">
+    <h2>v2 を過去期間で検証 <small>1975〜2006・事前登録 v2-past</small></h2>
+    <div class="verdicts" id="past-verdict"></div>
+    <div class="variants" id="past-table"></div>
+    <div class="legend"><span><i class="sw s1"></i>A（トレンド）</span><span><i class="sw s2"></i>v2 ブレンド</span><span><i class="sw s3"></i>60/40</span></div>
+    <div id="past-chart" class="chart small"></div>
+    <h3 class="sub">危機局面ごとの損益</h3>
+    <table class="pairs" id="past-crises"></table>
+    <h3 class="sub">資産クラス別の寄与（A）</h3>
+    <div class="decomp" id="past-cls"></div>
+    <p class="note" id="past-note"></p>
   </section>
 
   <section class="card" data-view="research" hidden id="etf-card">

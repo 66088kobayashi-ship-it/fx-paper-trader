@@ -38,6 +38,7 @@
   let E = null;
   let etfChart = null, etfLines = null;
   let EP = null, epChart = null, epLines = null;
+  let PP = null, ppChart = null, ppLines = null;
   let rs = { lb: null, side: null, sel: null, target: "usdjpy" };
   let pfChart = null, pfSeries = null;
 
@@ -401,11 +402,17 @@
     } else if (R.carry_error) {
       lines.push(`キャリーの検証は金利データの取得に失敗しました（${esc(R.carry_error.slice(0, 80))}）。`);
     }
+    let pastLine = null;
+    if (PP) {
+      const x = PP.results;
+      pastLine = (`<b>v2 を未使用の過去期間（1975〜2006）で検証</b>：${PP.verdict.pass ? '<b class="pass">合格</b>' : '<b class="fail">不合格</b>'}。シャープ ${sh(x.v2.main.sharpe)}（60/40 は ${sh(x.sixty40.main.sharpe)}）、最大DD ${pct(x.v2.main.max_dd, false, 0)}（60/40 は ${pct(x.sixty40.main.max_dd, false, 0)}）。長い下げ相場で効き、急落では効かない、という予想どおりの動き。`);
+    }
     if (E) {
       const va = E.verdict.A, vb = E.verdict.B, A = E.results.A.main, Bm = E.results.B.main;
       const ok = (v) => (v.pass ? `<b class="pass">合格</b>` : `<b class="fail">不合格</b>`);
       lines.unshift(`<b>事前登録したETFトレンドフォロー</b>（${ymd(E.periods.main[0])}〜${ymd(E.periods.main[1])}）：A 売買両方は${ok(va)}（シャープ ${sh(A.sharpe)}、最大DD ${pct(A.max_dd, false, 0)}）、B 買いのみは${ok(vb)}（シャープ ${sh(Bm.sharpe)}、60/40は ${sh(E.bench.sixty40.main.sharpe)}）。`);
     }
+    if (pastLine) lines.unshift(pastLine);
     $("#rs-verdict").innerHTML = lines.map((x) => `<p>${x}</p>`).join("");
 
     // variants
@@ -434,6 +441,7 @@
 
     renderPortfolio();
     renderEtf();
+    renderPast();
 
     renderCarry();
 
@@ -578,7 +586,7 @@
   }
 
   async function loadEtfPaper() {
-    [EP, E] = await Promise.all([getJSON("research/etf_paper.json"), getJSON("research/etf.json")]);
+    [EP, E, PP] = await Promise.all([getJSON("research/etf_paper.json"), getJSON("research/etf.json"), getJSON("research/past.json")]);
   }
 
   const CLS = { SPY: "株式", IWM: "株式", EFA: "株式", EEM: "株式", EWJ: "株式", TLT: "債券", IEF: "債券", LQD: "債券", TIP: "債券", EMB: "債券",
@@ -628,9 +636,48 @@
     ].map((x) => `<li>${x}</li>`).join("");
   }
 
+  function renderEtfPast() {
+    $("#ep-past").hidden = !PP;
+    if (!PP) return;
+    const R2 = PP.results;
+    const rows = [["v2 ブレンド", R2.v2], ["60/40", R2.sixty40], ["S&P500（配当込み）", R2.spx]];
+    $("#ep-past-table").innerHTML = `<tr><th></th><th>シャープ</th><th>前半 / 後半</th><th>最大DD</th></tr>` +
+      rows.map(([t, x]) => `<tr><td>${t}</td><td><b>${sh(x.main.sharpe)}</b></td><td><small>${sh(x.h1.sharpe)} / ${sh(x.h2.sharpe)}</small></td><td>${pct(x.main.max_dd, false, 0)}</td></tr>`).join("");
+    $("#ep-past-note").innerHTML = `事前登録の判定：${PP.verdict.pass ? '<b class="pass">合格</b>' : '<b class="fail">不合格</b>'}（一度も見ていない期間）。ただし当時はETFがないため指数などで代用し、為替は金利差を含まない。トレンド部分の効果はこの時代のほうがずっと大きかった（A単体のシャープ ${sh(R2.A.main.sharpe)}、2007〜2023年は ${E ? sh(E.results.A.main.sharpe) : "—"}）。詳細は「検証」タブ。`;
+  }
+
+  function renderPast() {
+    $("#past-card").hidden = !PP;
+    if (!PP) return;
+    const v = PP.verdict, R2 = PP.results;
+    const chk = (c) => `<li><span>${c.ok ? "✓" : "✗"} ${esc(c.name)}</span><b>${c.name.includes("DD") ? pct(c.value, false, 1) : sh(c.value)} <small>≥ ${c.name.includes("DD") ? pct(c.threshold, false, 1) : sh(c.threshold)}</small></b></li>`;
+    $("#past-verdict").innerHTML = `<div class="vd wide"><h3>v2（60/40 80%＋A 20%）・1975〜2006<span class="badge ${v.pass ? "ok" : "ng"}">${v.valid ? (v.pass ? "合格" : "不合格") : "無効"}</span></h3><ul>${v.checks.map(chk).join("")}</ul></div>`;
+    const rows = [["v2 ブレンド", R2.v2, true], ["60/40", R2.sixty40], ["A（トレンド）単体", R2.A], ["S&P500（配当込み）", R2.spx]];
+    $("#past-table").innerHTML = rows.map(([t, x, reg]) => `
+      <div class="v ${reg ? "reg" : ""}"><div class="lab">${t}</div><div class="m">
+        <div><span>シャープ</span><b class="${cls(x.main.sharpe)}">${sh(x.main.sharpe)}</b></div>
+        <div><span>年率</span><b class="${cls(x.main.cagr)}">${pct(x.main.cagr, true, 1)}</b></div>
+        <div><span>最大DD</span><b>${pct(x.main.max_dd, false, 1)}</b></div>
+        <div><span>前半/後半</span><b><small>${sh(x.h1.sharpe)}/${sh(x.h2.sharpe)}</small></b></div>
+      </div></div>`).join("");
+    if (!ppChart) {
+      ppChart = LC.createChart($("#past-chart"), { ...base, timeScale: { ...base.timeScale, fixRightEdge: true }, handleScroll: false, handleScale: false, rightPriceScale: { borderVisible: false, mode: LC.PriceScaleMode.Logarithmic } });
+      const fmt = { type: "custom", minMove: 0.01, formatter: (x) => x.toFixed(1) };
+      ppLines = ["#338ced", "#e76624", "#00a888"].map((color) => ppChart.addSeries(LC.LineSeries, { color, lineWidth: 2, priceLineVisible: false, priceFormat: fmt }));
+    }
+    ppLines[0].setData(PP.equity.A); ppLines[1].setData(PP.equity.v2); ppLines[2].setData(PP.equity.sixty40);
+    ppChart.timeScale().fitContent();
+    $("#past-crises").innerHTML = `<tr><th>局面</th><th>v2</th><th>60/40</th><th>A</th><th>S&P</th></tr>` +
+      PP.crises.map((c) => `<tr><td>${esc(c.label)}</td><td class="${cls(c.v2 - c.sixty40)}"><b>${pct(c.v2, true, 1)}</b></td><td>${pct(c.sixty40, true, 1)}</td><td><small>${pct(c.A, true, 0)}</small></td><td><small>${pct(c.spx, true, 0)}</small></td></tr>`).join("");
+    $("#past-cls").innerHTML = Object.entries(PP.class_contrib_A).map(([k, x]) => `<div><span>${k}</span><b class="${cls(x)}">${pct(x, true, 0)}</b></div>`).join("");
+    const used = PP.assets.map((a2) => a2.name).join("・");
+    $("#past-note").innerHTML = `v2 の色は 60/40 との比較（v2 が上回れば緑）。使用資産（${PP.assets.length}）：${used}。${PP.data_info && PP.data_info.fallback ? "FRED に接続できなかったため、米国債利回りは Yahoo、為替は BIS を使用（結果を見る前に事前登録へ追記）。" : ""}為替は金利差を含まず、米国以外の株価指数は配当を含まない。A と 60/40 の日次相関 ${sh(PP.corr_A_6040)}。`;
+  }
+
   function renderEtfPaper() {
     renderAlloc();
     renderEtfBacktest();
+    renderEtfPast();
     renderEtfRules();
     if (!EP || !EP.nav || EP.nav.length < 2) {
       $("#etfp-sub").textContent = "60/40 80%＋トレンド 20%";

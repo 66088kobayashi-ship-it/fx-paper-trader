@@ -64,6 +64,10 @@ GitHub Actions (毎時)
 
 `PREREGISTRATION.md` にルール・期間・合格基準を**検証前に**固定してから `research_etf.py` を実行した。ルールを変えるときは v2 として新しく登録し、v1 の結果は残す。
 
+### v2-past（1975〜2006 の未使用期間）
+
+`research_past.py`（`past` ワークフローを手動実行。まず `check` でデータの単位・接続・欠損だけを確認し、そのあと `run` を1回）。指数・BIS為替・Yahoo利回り・Shiller配当で代用。結果は `site/research/past.json`。
+
 ### v2（60/40 80%＋A 20%）のフォワード
 
 `paper_etf.py` が平日の米国市場終了後（`etf-paper` ワークフロー、日本時間 朝7:41ごろ）に、月末に決めたAの比率を記録し、ブレンドと60/40の基準価額を積み上げる（追記のみ）。開始は 2026-12-02 の終値、評価は 2027-12-31 と 2028-12-31。結果はペーパータブの下に表示。
@@ -98,6 +102,8 @@ fxpaper/carry.py       キャリー戦略（BIS政策金利・通貨バスケッ
 research.py            検証（パラメータ総当たり）
 research_etf.py        ETFトレンドフォローの事前登録検証（v1・v2）
 paper_etf.py           v2 のフォワード（ペーパー）運用
+research_past.py       v2 を 1975〜2006 の代用データで検証（v2-past）
+fxpaper/pastdata.py    過去期間の代用データ（指数・合成国債・BIS為替）
 fxpaper/tsmom.py       ETFトレンドフォローのエンジン
 rates/                 日銀政策金利の履歴
 site/                  ダッシュボード（Lightweight Charts v5.3.0 同梱）
