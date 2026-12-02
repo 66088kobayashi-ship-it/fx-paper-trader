@@ -18,8 +18,6 @@ def _end() -> str:
 # Yahoo FX daily bars are stamped in exchange time (Europe/London for "=X").
 DEFAULT_TZ = "Europe/London"
 MAX_RANGE = 0.10  # bars with (high/low - 1) above this are treated as bad ticks
-STOOQ = {"USDJPY=X": "usdjpy", "JPY=X": "usdjpy", "EURJPY=X": "eurjpy", "EURUSD=X": "eurusd", "GBPUSD=X": "gbpusd",
-         "AUDUSD=X": "audusd", "NZDUSD=X": "nzdusd", "CAD=X": "usdcad", "USDCAD=X": "usdcad", "CHF=X": "usdchf", "USDCHF=X": "usdchf"}
 LAST_SOURCE: dict[str, str] = {}
 
 
@@ -58,22 +56,6 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def stooq_daily(code: str, start: str) -> pd.DataFrame:
-    """Fallback source: Stooq daily CSV (Date,Open,High,Low,Close[,Volume])."""
-    import io
-
-    import requests
-
-    r = requests.get("https://stooq.com/q/d/l/", params={"s": code, "i": "d"}, timeout=(10, 30),
-                     headers={"User-Agent": "Mozilla/5.0 (fx-paper-trader)"})
-    r.raise_for_status()
-    raw = pd.read_csv(io.StringIO(r.text))
-    if "Close" not in raw.columns or raw.empty:
-        raise RuntimeError(f"stooq {code}: unexpected response {r.text[:80]!r}")
-    raw = raw[raw["Date"] >= start]
-    return raw.rename(columns=str.lower)
-
-
 def fetch_daily(symbol: str, start: str, retries: int = 4) -> tuple[pd.DataFrame, str]:
     import yfinance as yf
 
@@ -89,16 +71,6 @@ def fetch_daily(symbol: str, start: str, retries: int = 4) -> tuple[pd.DataFrame
             wait = 5 * 2**i
             print(f"[data] fetch failed ({e!r}); retry in {wait}s")
             time.sleep(wait)
-    if symbol in STOOQ:
-        try:
-            raw = stooq_daily(STOOQ[symbol], start)
-            df = clean(pd.DataFrame({"date": pd.to_datetime(raw["date"]).dt.strftime("%Y-%m-%d"), "open": raw["open"],
-                                     "high": raw["high"], "low": raw["low"], "close": raw["close"]}))
-            LAST_SOURCE[symbol] = "stooq"
-            print(f"[data] Yahoo failed for {symbol}; using Stooq ({len(df)} bars)")
-            return df, DEFAULT_TZ
-        except Exception as e:
-            print(f"[data] Stooq fallback failed: {e!r}")
     raise RuntimeError(f"failed to fetch {symbol}: {last!r}")
 
 

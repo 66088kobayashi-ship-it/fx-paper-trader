@@ -375,4 +375,4 @@ def test_health_ok_and_stale(tmp_path):
     assert hard == [] and soft == []
     bad = {**good, "update.yml": 7}
     hard, soft = health.run_checks(now, "o/r", None, api=_fake_api(bad, 6, now), probe=lambda u: (False, "403"), root=tmp_path)
-    assert len(hard) == 2 and len(soft) == 2  # stale workflow + stale dashboard; stooq probes soft
+    assert len(hard) == 2 and soft == []  # stale workflow + stale dashboard

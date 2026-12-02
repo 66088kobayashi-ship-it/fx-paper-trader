@@ -84,9 +84,6 @@ def main() -> int:
         V.check_rate(float(rf_ann.iloc[-1]), "USD 3M rate (^IRX)")
         if RT.LAST_SOURCE["usd"] != "yahoo":
             warns.append(f"USD 3M rate: {RT.LAST_SOURCE['usd']}")
-        alt = {k: v for k, v in TS.SOURCES.items() if v != "yahoo"}
-        if alt:
-            warns.append(f"ETF: Yahoo unavailable for {sorted(alt)}, used Stooq (dividends may be missing)")
     if missing_syms:
         warns.append(f"ETF: missing {missing_syms}")
     V.write_alerts(warns, "ETF paper (paper_etf.py)")

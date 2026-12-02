@@ -58,15 +58,7 @@ def fetch_prices(symbols: list[str], start: str = "2003-01-01", retries: int = 3
                 last = e
                 time.sleep(4 * (i + 1))
         if sym not in cols:
-            try:
-                from .data import stooq_daily
-
-                raw = stooq_daily(sym.lower() + ".us", start)
-                cols[sym] = pd.Series(raw["close"].astype(float).to_numpy(), index=pd.to_datetime(raw["date"]).dt.strftime("%Y-%m-%d"))
-                SOURCES[sym] = "stooq"
-                print(f"[etf] {sym}: Yahoo failed ({last!r}); using Stooq")
-            except Exception as e:
-                print(f"[etf] {sym}: fetch failed {last!r}; Stooq {e!r}")
+            print(f"[etf] {sym}: fetch failed {last!r}")
         else:
             SOURCES[sym] = "yahoo"
     if not cols:

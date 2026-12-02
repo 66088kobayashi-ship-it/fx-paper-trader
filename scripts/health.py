@@ -2,7 +2,8 @@
 """Health check for the automated runs. Writes health.md; exits 1 on a hard problem.
 
 Checks: last successful run of each scheduled workflow, freshness of the
-paper records, the deployed dashboard, and the fallback data source (soft).
+paper records, and the deployed dashboard. If Yahoo is down the runs fail and
+alert; missed bars are processed in order once data returns (no gaps).
 """
 from __future__ import annotations
 
@@ -74,11 +75,6 @@ def run_checks(now: datetime, repo: str, token: str | None, api=http_json, probe
             hard.append(f"公開中のダッシュボードの更新が {age:.1f} 時間前")
     except Exception as e:
         hard.append(f"公開中のダッシュボードを読めない {e!r}"[:160])
-    # 4) fallback data source alive (soft)
-    for code in ("usdjpy", "spy.us"):
-        ok, info = probe(f"https://stooq.com/q/d/l/?s={code}&i=d")
-        if not ok:
-            soft.append(f"代替データ源（Stooq {code}）が使えない：{info}")
     return hard, soft
 
 
