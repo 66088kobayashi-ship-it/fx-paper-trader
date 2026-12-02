@@ -1,0 +1,42 @@
+name: alert
+description: Open (or comment on) a GitHub issue labelled "alert" so the GitHub app notifies the phone.
+inputs:
+  title:
+    required: true
+  body:
+    required: false
+    default: ""
+  body-file:
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        TITLE: ${{ inputs.title }}
+        BODY: ${{ inputs.body }}
+        BODY_FILE: ${{ inputs.body-file }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        gh label create alert --color D93F0B --description "自動運用の異常" --force >/dev/null 2>&1 || true
+        if [ -n "$BODY_FILE" ] && [ -f "$BODY_FILE" ]; then cat "$BODY_FILE" > /tmp/alert_core.md; else printf '%s\n' "$BODY" > /tmp/alert_core.md; fi
+        # identical alerts are sent once until the issue is closed (no hourly spam)
+        h=$(grep -v '^ヘルスチェック ' /tmp/alert_core.md | sha1sum | cut -c1-12)
+        marker="<!-- alert:$h -->"
+        {
+          cat /tmp/alert_core.md
+          printf '\n実行ログ: %s\n時刻(JST): %s\n%s\n' "$RUN_URL" "$(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M')" "$marker"
+        } > /tmp/alert_body.md
+        num=$(gh issue list --label alert --state open --limit 50 --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -1)
+        if [ -n "$num" ]; then
+          if gh issue view "$num" --json body,comments --jq '.body + " " + ([.comments[].body] | join(" "))' | grep -qF "$marker"; then
+            echo "same alert already posted on #$num; skipping"
+            exit 0
+          fi
+          gh issue comment "$num" --body-file /tmp/alert_body.md
+        else
+          gh issue create --title "$TITLE" --label alert --body-file /tmp/alert_body.md
+        fi

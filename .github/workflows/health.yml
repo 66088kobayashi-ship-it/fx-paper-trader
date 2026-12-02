@@ -1,0 +1,56 @@
+name: health
+
+on:
+  schedule:
+    - cron: "23 */3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: fx-health
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - id: check
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/health.py
+
+      - name: Alert on problems
+        if: steps.check.outcome == 'failure'
+        uses: ./.github/actions/alert
+        with:
+          title: "⚠ 自動運用の異常（ヘルスチェック）"
+          body-file: health.md
+
+      - name: Note soft problems
+        if: hashFiles('health_soft.md') != ''
+        uses: ./.github/actions/alert
+        with:
+          title: "注意：代替データ源・監視の問題"
+          body-file: health_soft.md
+
+      - name: Close resolved alerts
+        if: steps.check.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for n in $(gh issue list --label alert --state open --limit 50 --json number,title --jq '.[] | select(.title | startswith("注意") | not) | .number'); do
+            gh issue close "$n" --comment "ヘルスチェックで正常を確認したため自動でクローズしました。"
+          done

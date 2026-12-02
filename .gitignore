@@ -4,3 +4,6 @@ __pycache__/
 site/data/
 *.tmp
 .venv/
+alerts.md
+health.md
+health_soft.md

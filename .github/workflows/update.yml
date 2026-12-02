@@ -9,6 +9,10 @@ on:
         description: "Restart the forward paper account (required after changing config.json params)"
         type: boolean
         default: false
+      alert_test:
+        description: "Fail on purpose to test the phone alert (no data is changed)"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -31,8 +35,15 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      issues: write
     steps:
       - uses: actions/checkout@v7
+
+      - name: Alert test (intentional failure)
+        if: inputs.alert_test
+        run: |
+          echo "Intentional failure to test the alert path."
+          exit 1
 
       - uses: actions/setup-python@v7
         with:
@@ -62,6 +73,20 @@ jobs:
               sleep $((i * 5))
             done
           fi
+
+      - name: Alert on failure
+        if: failure()
+        uses: ./.github/actions/alert
+        with:
+          title: "⚠ ${{ github.workflow }} が失敗"
+          body: "ワークフロー ${{ github.workflow }} が失敗しました。記録は更新していません（前回のまま）。原因はログを確認してください。"
+
+      - name: Data warnings
+        if: always() && hashFiles('alerts.md') != ''
+        uses: ./.github/actions/alert
+        with:
+          title: "⚠ データ警告"
+          body-file: alerts.md
 
       - uses: actions/upload-pages-artifact@v5
         with:

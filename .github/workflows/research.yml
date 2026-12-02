@@ -25,6 +25,7 @@ jobs:
     permissions:
       contents: write
       actions: write
+      issues: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -55,6 +56,20 @@ jobs:
               sleep $((i * 5))
             done
           fi
+
+      - name: Alert on failure
+        if: failure()
+        uses: ./.github/actions/alert
+        with:
+          title: "⚠ ${{ github.workflow }} が失敗"
+          body: "ワークフロー ${{ github.workflow }} が失敗しました。記録は更新していません（前回のまま）。原因はログを確認してください。"
+
+      - name: Data warnings
+        if: always() && hashFiles('alerts.md') != ''
+        uses: ./.github/actions/alert
+        with:
+          title: "⚠ データ警告"
+          body-file: alerts.md
 
       - name: Redeploy dashboard
         env:

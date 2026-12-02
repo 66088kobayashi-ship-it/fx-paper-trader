@@ -38,7 +38,29 @@ def boj_rate(dates: pd.Series, table: pd.DataFrame | None = None) -> np.ndarray:
     return rates
 
 
-def fetch_usd_rate(start: str, retries: int = 4) -> pd.DataFrame:
+CACHE = Path(__file__).resolve().parent.parent / "state" / "usd_rate.csv"
+LAST_SOURCE = {"usd": None}
+
+
+def fetch_usd_rate(start: str, retries: int = 4, write_cache: bool = False) -> pd.DataFrame:
+    """^IRX from Yahoo; on failure fall back to the cached series (state/usd_rate.csv)."""
+    try:
+        df = _fetch_irx(start, retries)
+        LAST_SOURCE["usd"] = "yahoo"
+        if write_cache:
+            CACHE.parent.mkdir(parents=True, exist_ok=True)
+            df.to_csv(CACHE, index=False, float_format="%.6f")
+        return df
+    except Exception as e:
+        if CACHE.exists():
+            df = pd.read_csv(CACHE, dtype={"date": str})
+            LAST_SOURCE["usd"] = f"cache (last {df['date'].iloc[-1]})"
+            print(f"[rates] ^IRX unavailable ({e!r}); using cache up to {df['date'].iloc[-1]}")
+            return df
+        raise
+
+
+def _fetch_irx(start: str, retries: int = 4) -> pd.DataFrame:
     import yfinance as yf
 
     last = None

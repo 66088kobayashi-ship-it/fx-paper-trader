@@ -26,6 +26,8 @@ UNIVERSE = {
 }
 CLASSES = ["株式", "債券", "商品", "通貨", "不動産"]
 
+SOURCES: dict[str, str] = {}  # data source actually used per symbol in the last fetch
+
 # pre-registered parameters
 LOOKBACK = 252
 VOL_COM = 60
@@ -56,7 +58,17 @@ def fetch_prices(symbols: list[str], start: str = "2003-01-01", retries: int = 3
                 last = e
                 time.sleep(4 * (i + 1))
         if sym not in cols:
-            print(f"[etf] {sym}: fetch failed {last!r}")
+            try:
+                from .data import stooq_daily
+
+                raw = stooq_daily(sym.lower() + ".us", start)
+                cols[sym] = pd.Series(raw["close"].astype(float).to_numpy(), index=pd.to_datetime(raw["date"]).dt.strftime("%Y-%m-%d"))
+                SOURCES[sym] = "stooq"
+                print(f"[etf] {sym}: Yahoo failed ({last!r}); using Stooq")
+            except Exception as e:
+                print(f"[etf] {sym}: fetch failed {last!r}; Stooq {e!r}")
+        else:
+            SOURCES[sym] = "yahoo"
     if not cols:
         raise RuntimeError("no ETF data")
     px = pd.DataFrame(cols).sort_index()

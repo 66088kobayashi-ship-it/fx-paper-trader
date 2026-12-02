@@ -22,6 +22,7 @@ import pandas as pd
 
 from fxpaper import rates as RT
 from fxpaper import tsmom as TS
+from fxpaper import validate as V
 
 ROOT = Path(__file__).resolve().parent
 START = "2026-12-02"          # pre-registered: NAV = 1 at this US close
@@ -73,6 +74,22 @@ def main() -> int:
 
     path = Path(a.state)
     st = json.loads(path.read_text()) if path.exists() else new_state()
+
+    # guard: abort before appending anything if the new rows look wrong
+    missing_syms = [c for c in TS.UNIVERSE if c not in px.columns]
+    if len(missing_syms) > 2:
+        raise V.DataError(f"ETF: {len(missing_syms)} symbols missing {missing_syms}")
+    warns = V.check_panel(px, "ETF", since=st["last_date"] or START, hard_ret=0.40, warn_ret=0.15)
+    if not a.offline:
+        V.check_rate(float(rf_ann.iloc[-1]), "USD 3M rate (^IRX)")
+        if RT.LAST_SOURCE["usd"] != "yahoo":
+            warns.append(f"USD 3M rate: {RT.LAST_SOURCE['usd']}")
+        alt = {k: v for k, v in TS.SOURCES.items() if v != "yahoo"}
+        if alt:
+            warns.append(f"ETF: Yahoo unavailable for {sorted(alt)}, used Stooq (dividends may be missing)")
+    if missing_syms:
+        warns.append(f"ETF: missing {missing_syms}")
+    V.write_alerts(warns, "ETF paper (paper_etf.py)")
 
     # month-end A decisions: record each one once, only when the month is over
     # (a later trading day exists), never re-derive old ones

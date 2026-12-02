@@ -18,6 +18,7 @@ from pathlib import Path
 from fxpaper import data as D
 from fxpaper import rates as RT
 from fxpaper import report
+from fxpaper import validate as V
 from fxpaper.strategy import Params, new_state, prepare, run
 
 ROOT = Path(__file__).resolve().parent
@@ -56,10 +57,20 @@ def main() -> int:
     # ---- data
     raw, tz = D.load_csv(a.csv) if a.csv else D.fetch_daily(cfg["symbol"], cfg["data_start"])
     df_all, forming = D.split_complete(raw, tz, now)
+    # guard: abort before touching the paper state if the data looks wrong
+    warns = V.check_ohlc(df_all, cfg["symbol"], price_range=(50.0, 400.0), hard_ret=0.12, warn_ret=0.04)
+    warns += V.staleness(df_all["date"].iloc[-1], (now or datetime.now().astimezone()).date(), 5, cfg["symbol"])
+    if not a.csv and D.LAST_SOURCE.get(cfg["symbol"]) != "yahoo":
+        warns.append(f"{cfg['symbol']}: Yahoo unavailable, used {D.LAST_SOURCE.get(cfg['symbol'])}")
     if len(df_all) < p.sma_period + 50:
         print(f"not enough data: {len(df_all)} bars", file=sys.stderr)
         return 1
-    usd = a.usd_rate if a.usd_rate is not None else (0.03 if a.csv else RT.fetch_usd_rate(cfg["data_start"]))
+    usd = a.usd_rate if a.usd_rate is not None else (0.03 if a.csv else RT.fetch_usd_rate(cfg["data_start"], write_cache=True))
+    if not isinstance(usd, float):
+        V.check_rate(float(usd["usd"].iloc[-1]), "USD 3M rate (^IRX)")
+        if RT.LAST_SOURCE["usd"] != "yahoo":
+            warns.append(f"USD 3M rate: {RT.LAST_SOURCE['usd']}")
+    V.write_alerts(warns, "FX update (run.py)")
     df_all = RT.attach_carry(df_all, usd)
     df = prepare(df_all, p)
     last = df.iloc[-1]

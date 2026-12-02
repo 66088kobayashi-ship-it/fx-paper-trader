@@ -304,3 +304,75 @@ def test_synth_bond_rate_rise_loses_about_duration():
     y = pd.Series([5.0, 6.0], index=idx)
     r = PD.synth_bond(y, 10, pd.Series([1, 1], index=idx)).iloc[1]
     assert -0.08 < r < -0.06  # 10y par bond: modified duration ~7.8 -> about -7%
+
+
+# ---------------------------------------------------------------- data guards
+from fxpaper import validate as V
+
+
+def _bars(closes):
+    d = pd.bdate_range("2026-01-05", periods=len(closes)).strftime("%Y-%m-%d")
+    c = np.array(closes, dtype=float)
+    return pd.DataFrame({"date": d, "open": c, "high": c * 1.001, "low": c * 0.999, "close": c})
+
+
+def test_guard_passes_normal_data():
+    assert V.check_ohlc(_bars([150, 150.5, 149.8, 150.2, 151, 150.7]), "USDJPY", price_range=(50, 400), hard_ret=0.12, warn_ret=0.04) == []
+
+
+def test_guard_blocks_bad_tick_and_unit_change():
+    with pytest.raises(V.DataError):
+        V.check_ohlc(_bars([150, 150.5, 1.505, 150.2]), "USDJPY", price_range=(50, 400), hard_ret=0.12, warn_ret=0.04)
+    with pytest.raises(V.DataError):
+        V.check_ohlc(_bars([1.50, 1.51, 1.50]), "USDJPY", price_range=(50, 400), hard_ret=0.12, warn_ret=0.04)
+
+
+def test_guard_warns_on_large_but_plausible_move():
+    w = V.check_ohlc(_bars([150, 150, 143]), "USDJPY", price_range=(50, 400), hard_ret=0.12, warn_ret=0.04)
+    assert w and "large move" in w[0]
+
+
+def test_panel_guard_only_checks_new_rows():
+    idx = pd.bdate_range("2026-01-05", periods=6).strftime("%Y-%m-%d")
+    px = pd.DataFrame({"SPY": [100, 50, 100, 101, 102, 103], "TLT": [90, 90, 90, 91, 90, 90]}, index=idx)
+    assert V.check_panel(px, "ETF", since=idx[2], hard_ret=0.40, warn_ret=0.15) == []
+    with pytest.raises(V.DataError):
+        V.check_panel(px, "ETF", since=idx[0], hard_ret=0.40, warn_ret=0.15)
+
+
+def test_rate_guard():
+    V.check_rate(0.042, "irx")
+    with pytest.raises(V.DataError):
+        V.check_rate(4.2, "irx")  # percent instead of decimal
+
+
+# ---------------------------------------------------------------- health check
+import importlib.util as _ilu
+from datetime import datetime as _dt, timezone as _tz
+from pathlib import Path as _P
+
+_spec = _ilu.spec_from_file_location("health", _P(__file__).resolve().parent.parent / "scripts" / "health.py")
+health = _ilu.module_from_spec(_spec)
+_spec.loader.exec_module(health)
+
+
+def _fake_api(ages_h: dict, dash_age_h: float, now):
+    def api(url, token=None):
+        if "github.io" in url:
+            return {"generated_at": (now - pd.Timedelta(hours=dash_age_h)).isoformat()}
+        wf = url.split("/workflows/")[1].split("/")[0]
+        return {"workflow_runs": [{"updated_at": (now - pd.Timedelta(hours=ages_h[wf])).isoformat()}]}
+    return api
+
+
+def test_health_ok_and_stale(tmp_path):
+    now = _dt(2026, 12, 10, 3, 0, tzinfo=_tz.utc)
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state" / "paper_state.json").write_text(json.dumps({"last_bar": "2026-12-09"}))
+    (tmp_path / "state" / "etf_paper.json").write_text(json.dumps({"last_date": "2026-12-08"}))
+    good = {"update.yml": 1, "etf-paper.yml": 20, "research.yml": 50}
+    hard, soft = health.run_checks(now, "o/r", None, api=_fake_api(good, 0.5, now), probe=lambda u: (True, ""), root=tmp_path)
+    assert hard == [] and soft == []
+    bad = {**good, "update.yml": 7}
+    hard, soft = health.run_checks(now, "o/r", None, api=_fake_api(bad, 6, now), probe=lambda u: (False, "403"), root=tmp_path)
+    assert len(hard) == 2 and len(soft) == 2  # stale workflow + stale dashboard; stooq probes soft
