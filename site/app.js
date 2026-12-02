@@ -39,6 +39,7 @@
   let etfChart = null, etfLines = null;
   let EP = null, epChart = null, epLines = null;
   let PP = null, ppChart = null, ppLines = null;
+  let AL = null, alChart = null, alLines = null;
   let rs = { lb: null, side: null, sel: null, target: "usdjpy" };
   let pfChart = null, pfSeries = null;
 
@@ -586,7 +587,7 @@
   }
 
   async function loadEtfPaper() {
-    [EP, E, PP] = await Promise.all([getJSON("research/etf_paper.json"), getJSON("research/etf.json"), getJSON("research/past.json")]);
+    [EP, E, PP, AL] = await Promise.all([getJSON("research/etf_paper.json"), getJSON("research/etf.json"), getJSON("research/past.json"), getJSON("research/alpaca.json")]);
   }
 
   const CLS = { SPY: "株式", IWM: "株式", EFA: "株式", EEM: "株式", EWJ: "株式", TLT: "債券", IEF: "債券", LQD: "債券", TIP: "債券", EMB: "債券",
@@ -674,7 +675,44 @@
     $("#past-note").innerHTML = `v2 の色は 60/40 との比較（v2 が上回れば緑）。使用資産（${PP.assets.length}）：${used}。${PP.data_info && PP.data_info.fallback ? "FRED に接続できなかったため、米国債利回りは Yahoo、為替は BIS を使用（結果を見る前に事前登録へ追記）。" : ""}為替は金利差を含まず、米国以外の株価指数は配当を含まない。A と 60/40 の日次相関 ${sh(PP.corr_A_6040)}。`;
   }
 
+  const usd = (v, s = false) => (v == null ? "—" : (s ? sign(v) : v < 0 ? "−" : "") + "$" + nf0.format(Math.abs(Math.round(v))));
+  function renderAlpaca() {
+    const on = AL && AL.status && AL.status !== "not_configured";
+    ["#al-kpis", "#al-lg", "#al-chart", "#al-pos", "#al-ord-h", "#al-orders"].forEach((q) => ($(q).style.display = on ? "" : "none"));
+    if (!on) {
+      $("#al-sub").textContent = "未設定";
+      $("#al-note").innerHTML = `Alpaca のペーパー口座の API キーを GitHub の Secrets（<code>ALPACA_API_KEY_ID</code>・<code>ALPACA_API_SECRET_KEY</code>）に登録すると、平日の米国市場終了後に v2 の配分どおり自動で発注し、ここに実際の約定と理論値のズレを表示します。`;
+      return;
+    }
+    const ac = AL.account || {}, sl = AL.slippage || {};
+    const last = AL.equity.length ? AL.equity[AL.equity.length - 1].value : null;
+    const th = AL.theoretical.length ? AL.theoretical[AL.theoretical.length - 1].value : null;
+    $("#al-sub").textContent = `${AL.status === "disabled" ? "停止中（TRADING_DISABLED）" : "稼働中"}・${ymd(AL.signal)} 判定の配分・${jst(AL.updated_at)} 更新`;
+    $("#al-kpis").innerHTML = [
+      kpi("口座残高", usd(ac.equity), "", `現金 ${usd(ac.cash)}`),
+      kpi("開始からの損益", last == null ? "—" : pct(last - 1, true, 2), cls(last - 1), AL.baseline ? `${ymd(AL.baseline.date)} 起点` : ""),
+      kpi("理論値との差", last == null || th == null ? "—" : pct(last - th, true, 2), cls(last - th), "約定・端数・入れ替え頻度の差"),
+      kpi("約定コスト", sl.avg_bps == null ? "—" : `${sign(sl.avg_bps)}${Math.abs(sl.avg_bps).toFixed(1)}bp`, sl.avg_bps > 0 ? "down" : "", `${sl.n_filled}件・${usd(sl.cost_usd, true)}${sl.n_rejected ? `・拒否 ${sl.n_rejected}` : ""}`),
+    ].join("");
+    if (!alChart) {
+      alChart = LC.createChart($("#al-chart"), { ...base, timeScale: { ...base.timeScale, fixRightEdge: true }, handleScroll: false, handleScale: false });
+      const fmt = { type: "custom", minMove: 0.0001, formatter: (v) => v.toFixed(3) };
+      alLines = ["#338ced", "#e76624"].map((color) => alChart.addSeries(LC.LineSeries, { color, lineWidth: 2, priceLineVisible: false, priceFormat: fmt }));
+    }
+    alLines[0].setData(AL.equity);
+    alLines[1].setData(AL.theoretical);
+    alChart.timeScale().fitContent();
+    $("#al-pos").innerHTML = `<tr><th>銘柄</th><th>保有 / 目標</th><th>比率</th><th>目標比率</th></tr>` +
+      AL.positions.filter((p) => p.qty || p.target).sort((a2, b2) => Math.abs(b2.w_target) - Math.abs(a2.w_target)).map((p) =>
+        `<tr><td>${esc(p.symbol)}</td><td>${nf0.format(p.qty)} / ${nf0.format(p.target)}${p.qty !== p.target ? " ⏳" : ""}</td><td>${pct(p.w_actual, true, 1)}</td><td><small>${pct(p.w_target, true, 1)}</small></td></tr>`).join("");
+    const st = { filled: "約定", new: "受付", accepted: "受付", rejected: "拒否", canceled: "取消", expired: "失効", partially_filled: "一部約定" };
+    $("#al-orders").innerHTML = `<tr><th>銘柄</th><th>売買</th><th>状態</th><th>コスト</th></tr>` +
+      AL.orders.slice().reverse().slice(0, 12).map((o) => `<tr><td>${esc(o.symbol)}</td><td>${o.side === "buy" ? "買" : "売"} ${nf0.format(o.qty)}</td><td>${st[o.status] || esc(o.status || "")}</td><td><small>${o.slippage_bps == null ? "—" : `${sign(o.slippage_bps)}${Math.abs(o.slippage_bps).toFixed(1)}bp`}</small></td></tr>`).join("");
+    $("#al-note").innerHTML = `注文は米国市場終了後に出し、翌営業日の寄り付きで約定します。コストは「判定日の終値」と「実際の約定価格」の差（プラスは不利）。売り⇔買いの入れ替えは2日に分けて行います。止めるときはリポジトリに <code>state/TRADING_DISABLED</code> を作成。`;
+  }
+
   function renderEtfPaper() {
+    renderAlpaca();
     renderAlloc();
     renderEtfBacktest();
     renderEtfPast();

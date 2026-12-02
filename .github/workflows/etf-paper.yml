@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "41 22 * * 1-5" # after the US close (EST/EDT), Mon-Fri
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Alpaca: print the orders only, submit nothing"
+        type: boolean
+        default: false
 
 concurrency:
   group: fx-etf-paper
@@ -27,13 +32,20 @@ jobs:
 
       - run: pip install -r requirements.txt
 
-      - run: python paper_etf.py
+      - run: python -u paper_etf.py
+
+      - name: Trade on Alpaca paper (skipped without keys)
+        env:
+          ALPACA_API_KEY_ID: ${{ secrets.ALPACA_API_KEY_ID }}
+          ALPACA_API_SECRET_KEY: ${{ secrets.ALPACA_API_SECRET_KEY }}
+        run: python -u trade_etf.py ${{ inputs.dry_run && '--dry-run' || '' }}
 
       - name: Commit state
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add state/etf_paper.json site/research/etf_paper.json
+          for f in state/alpaca_state.json site/research/alpaca.json; do [ -f "$f" ] && git add "$f"; done
           if git diff --cached --quiet; then
             echo "unchanged"
           else

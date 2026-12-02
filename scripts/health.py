@@ -66,6 +66,17 @@ def run_checks(now: datetime, repo: str, token: str | None, api=http_json, probe
                 hard.append(f"ETF フォワードの最新の終値が {etf['last_date']}（{age} 日前）")
         elif today > date.fromisoformat(ETF_START) + timedelta(days=4):
             hard.append("ETF フォワードの記録がまだ始まっていない（開始から4日以上経過）")
+    # 2b) Alpaca paper trading (M2), once configured
+    alp = root / "site" / "research" / "alpaca.json"
+    if alp.exists():
+        a = json.loads(alp.read_text())
+        if a.get("status") == "active":
+            age = (now - parse(a["updated_at"])).total_seconds() / 3600
+            if age > 80:
+                hard.append(f"Alpaca ペーパー口座の記録が {age:.0f} 時間更新されていない")
+            rej = (a.get("slippage") or {}).get("n_rejected") or 0
+            if rej:
+                soft.append(f"Alpaca で拒否された注文が累計 {rej} 件（ダッシュボードの注文履歴を確認）")
     # 3) the deployed dashboard is fresh
     owner, name = repo.split("/")
     try:

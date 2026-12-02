@@ -376,3 +376,119 @@ def test_health_ok_and_stale(tmp_path):
     bad = {**good, "update.yml": 7}
     hard, soft = health.run_checks(now, "o/r", None, api=_fake_api(bad, 6, now), probe=lambda u: (False, "403"), root=tmp_path)
     assert len(hard) == 2 and soft == []  # stale workflow + stale dashboard
+
+
+# ---------------------------------------------------------------- M2 trading (fake broker)
+import trade_etf as TE
+from fxpaper.broker import Alpaca
+
+
+class FakeBroker:
+    """Fills every open order at the reference price on the next run (next open)."""
+
+    def __init__(self, equity=100_000.0, prices=None):
+        self.cash, self.pos, self.open, self.done = equity, {}, [], {}
+        self.prices = prices or {}
+        self.n = 0
+
+    def _equity(self):
+        return self.cash + sum(q * self.prices[s] for s, q in self.pos.items())
+
+    def next_open(self):
+        for o in self.open:
+            q = o["qty"] if o["side"] == "buy" else -o["qty"]
+            self.pos[o["symbol"]] = self.pos.get(o["symbol"], 0) + q
+            self.cash -= q * self.prices[o["symbol"]]
+            self.done[o["id"]] = {**o, "status": "filled", "filled_avg_price": str(self.prices[o["symbol"]] * 1.0005), "filled_qty": str(o["qty"])}
+        self.open = []
+        self.pos = {k: v for k, v in self.pos.items() if v != 0}
+
+    def account(self):
+        e = self._equity()
+        return {"equity": str(e), "cash": str(self.cash), "long_market_value": "0", "short_market_value": "0"}
+
+    def clock(self):
+        return {"timestamp": "2026-12-03T17:41:00-05:00", "is_open": False}
+
+    def positions(self):
+        return {s: {"qty": float(q), "mv": q * self.prices[s]} for s, q in self.pos.items()}
+
+    def open_orders(self):
+        return list(self.open)
+
+    def order(self, oid):
+        return self.done.get(oid) or next(o for o in self.open if o["id"] == oid)
+
+    def submit(self, symbol, qty, side, client_order_id):
+        self.n += 1
+        o = {"id": f"o{self.n}", "symbol": symbol, "qty": qty, "side": side, "status": "accepted", "submitted_at": "t"}
+        self.open.append(o)
+        return o
+
+    def last_prices(self, symbols):
+        return {s: self.prices[s] for s in symbols if s in self.prices}
+
+
+def _etf_state(tmp_path, weights, date="2026-11-30"):
+    p = tmp_path / "etf.json"
+    p.write_text(json.dumps({"a_share": 0.2, "signals": [{"date": date, "weights": weights}], "nav": []}))
+    return p
+
+
+def test_alpaca_client_refuses_live_endpoint():
+    with pytest.raises(ValueError):
+        Alpaca("k", "s", base="https://api.alpaca.markets")
+
+
+def test_trade_reaches_targets_and_is_idempotent(tmp_path):
+    prices = {"SPY": 600.0, "IEF": 95.0, "TLT": 90.0, "GLD": 300.0}
+    b = FakeBroker(prices=prices)
+    etf = _etf_state(tmp_path, {"TLT": -0.1, "GLD": 0.2})
+    kw = dict(dry_run=False, now=_dt(2026, 12, 3, 22, 41, tzinfo=_tz.utc), state_path=tmp_path / "s.json",
+              public_path=tmp_path / "p.json", etf_path=etf, kill_path=tmp_path / "KILL")
+    r1 = TE.run(b, **kw)
+    tg = r1["state"]["targets"]
+    assert tg["SPY"] > 0 and tg["TLT"] < 0 and tg["IEF"] > 0
+    assert abs(tg["SPY"] * 600 / 100_000 - 0.48 * 0.98) < 0.01
+    assert {o["symbol"] for o in r1["orders"]} == set(tg)
+    r2 = TE.run(b, **kw)                       # orders still open -> nothing new
+    assert r2["orders"] == []
+    b.next_open()
+    r3 = TE.run(b, **kw)                       # filled -> targets met -> nothing
+    assert r3["orders"] == []
+    st = json.loads((tmp_path / "s.json").read_text())
+    for o in st["orders"]:
+        assert o["status"] == "filled"
+        assert o["slippage_bps"] == pytest.approx(5.0 if o["side"] == "buy" else -5.0, abs=0.01)
+    pub = json.loads((tmp_path / "p.json").read_text())
+    assert pub["status"] == "active" and pub["slippage"]["n_filled"] == len(tg)
+
+
+def test_trade_flip_is_two_step_and_kill_switch(tmp_path):
+    prices = {"SPY": 600.0, "IEF": 95.0, "TLT": 90.0}
+    b = FakeBroker(prices=prices)
+    b.pos = {"TLT": 50}
+    b.cash -= 50 * 90
+    etf = _etf_state(tmp_path, {"TLT": -0.2})
+    kw = dict(dry_run=False, now=_dt(2026, 12, 3, 22, 41, tzinfo=_tz.utc), state_path=tmp_path / "s.json",
+              public_path=tmp_path / "p.json", etf_path=etf, kill_path=tmp_path / "KILL")
+    r1 = TE.run(b, **kw)
+    tlt = [o for o in r1["orders"] if o["symbol"] == "TLT"]
+    assert tlt == [{"symbol": "TLT", "side": "sell", "qty": 50, "reason": "flip: close long"}]
+    b.next_open()
+    r2 = TE.run(b, **kw)
+    tlt = [o for o in r2["orders"] if o["symbol"] == "TLT"]
+    assert tlt and tlt[0]["side"] == "sell" and tlt[0]["reason"] == "rebalance"
+    b.next_open()
+    (tmp_path / "KILL").write_text("stop")
+    etf2 = _etf_state(tmp_path, {"TLT": 0.1}, date="2026-12-31")
+    r3 = TE.run(b, **{**kw, "etf_path": etf2})
+    assert r3["status"] == "disabled" and r3["orders"] and b.open == []  # planned, not submitted
+
+
+def test_trade_dry_run_writes_nothing(tmp_path):
+    b = FakeBroker(prices={"SPY": 600.0, "IEF": 95.0})
+    etf = _etf_state(tmp_path, {})
+    r = TE.run(b, dry_run=True, now=_dt(2026, 12, 3, tzinfo=_tz.utc), state_path=tmp_path / "s.json",
+               public_path=tmp_path / "p.json", etf_path=etf, kill_path=tmp_path / "KILL")
+    assert r["orders"] and not (tmp_path / "s.json").exists() and b.open == []

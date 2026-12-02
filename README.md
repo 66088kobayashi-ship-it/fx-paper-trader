@@ -81,6 +81,15 @@ GitHub Actions (毎時)
 - **依存の固定**：`requirements.txt` はバージョン固定。Dependabot が毎週土曜に更新 PR を作り、`ci` ワークフローでテストする。
 - 通知のテスト：Actions → `update` → Run workflow で `alert_test` にチェック（データは変更しない）。
 
+## M2：Alpaca ペーパー口座への自動発注
+
+`trade_etf.py` が `etf-paper` ワークフローの中で、平日の米国市場終了後に v2 の目標配分（最新の月末判定）どおり **Alpaca のペーパー口座**へ成行注文を出す（翌営業日の寄り付きで約定）。
+
+- 接続先はペーパー専用 URL に固定（本番口座には発注できない）。キーは GitHub Secrets の `ALPACA_API_KEY_ID` / `ALPACA_API_SECRET_KEY`。未設定なら何もしない。
+- 目標株数は判定ごとに一度だけ決め（現金2%を残す・整数株）、届くまで毎日差分を出す。売り⇔買いの反転は2日に分ける。未約定の注文がある銘柄は触らない。
+- 約定価格と判定日の終値の差（コスト）、口座残高、理論値（v2 フォワード）との差を `site/research/alpaca.json` に記録し、ETF v2 タブに表示。
+- 止めるとき：`state/TRADING_DISABLED` を作成。試運転：`etf-paper` を `dry_run` 付きで手動実行（注文を表示するだけ）。
+
 ## 日銀の金利表の更新
 
 日銀が政策金利を変えたら `rates/boj_policy_rate.csv` に1行追加して push してください。戦略パラメータではないので、ペーパー口座はリセットされません。
@@ -111,6 +120,8 @@ fxpaper/carry.py       キャリー戦略（BIS政策金利・通貨バスケッ
 research.py            検証（パラメータ総当たり）
 research_etf.py        ETFトレンドフォローの事前登録検証（v1・v2）
 paper_etf.py           v2 のフォワード（ペーパー）運用
+trade_etf.py           v2 を Alpaca ペーパー口座に自動発注（M2）
+fxpaper/broker.py      Alpaca クライアント（ペーパー専用）
 research_past.py       v2 を 1975〜2006 の代用データで検証（v2-past）
 fxpaper/pastdata.py    過去期間の代用データ（指数・合成国債・BIS為替）
 fxpaper/tsmom.py       ETFトレンドフォローのエンジン
