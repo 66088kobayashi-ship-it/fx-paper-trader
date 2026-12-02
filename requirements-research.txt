@@ -1,0 +1,5 @@
+# research only (research_ml.py, research_replicate.py; the ml, replicate and ci workflows).
+# The hourly update does not need these.
+-r requirements.txt
+lightgbm==4.7.0
+holidays==0.110

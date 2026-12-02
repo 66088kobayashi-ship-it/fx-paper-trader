@@ -75,7 +75,15 @@ GitHub Actions (毎時)
 - ラベル：候補日から実際にエンジンで入って決済したときの R（`fxpaper/meta.py` の `trade_from`）
 - 学習：毎年1月1日に作り直し、その時点で**決済済み**の候補だけを使う（ラベルの未来漏れなし）
 - 比較：フィルターなし、同じ採用率のランダムフィルター100回
-- 結果は `site/research/ml.json`。LightGBM は `requirements-ml.txt`（毎時の update には入れていない）
+- 結果は `site/research/ml.json`。LightGBM は `requirements-research.txt`（研究用。毎時の update には入れていない）
+
+### fx_replicate_v1（論文の予測ルールを論文の期間の後で検証）
+
+`research_replicate.py`（`replicate` ワークフローを手動実行。`check` → `PREREGISTRATION.md` の fx_replicate_v1 を確定して commit → `run` を1回）。ドルキャリー・FOMC 発表日のドル売り・通貨バリュー・ゴトー日の仲値の4つを、論文のルールを変えずに論文のデータ期間より後で検証し、Holm 法で補正して判定する。
+
+- データ：既存の8ペアの日足と BIS の政策金利に加えて、BIS の実質実効為替レート（月次）、`rates/fomc_dates.csv`（FRB のサイトから作成）、yfinance のドル円1時間足（直近約2年）
+- 実装は `fxpaper/replicate.py`。H1〜H3 は `carry.simulate` で損益を計算する
+- 結果は `site/research/replicate.json`
 
 ### v2（60/40 80%＋A 20%）のフォワード
 
@@ -136,6 +144,8 @@ fxpaper/pastdata.py    過去期間の代用データ（指数・合成国債・
 fxpaper/tsmom.py       ETFトレンドフォローのエンジン
 research_ml.py         fx_meta_v1 の事前登録検証（機械学習フィルター）
 fxpaper/meta.py        候補・特徴量・ラベル・ウォークフォワード・フィルター付きエンジン
+research_replicate.py  fx_replicate_v1 の事前登録検証（論文の予測ルール4つ）
+fxpaper/replicate.py   ドルキャリー・FOMC・通貨バリュー・ゴトー日のルールと統計
 rates/                 日銀政策金利の履歴
 site/                  ダッシュボード（Lightweight Charts v5.3.0 同梱）
 state/                 ペーパー口座の状態（Actions が commit）
