@@ -68,6 +68,15 @@ GitHub Actions (毎時)
 
 `research_past.py`（`past` ワークフローを手動実行。まず `check` でデータの単位・接続・欠損だけを確認し、そのあと `run` を1回）。指数・BIS為替・Yahoo利回り・Shiller配当で代用。結果は `site/research/past.json`。
 
+### fx_meta_v1（fx_mom_v1 ＋ 機械学習フィルター）
+
+`research_ml.py`（`ml` ワークフローを手動実行。まず `check` で候補数だけを確認し、`PREREGISTRATION.md` の fx_meta_v1 の節を確定して commit してから `run` を1回）。fx_mom_v1 のエントリー候補ごとに LightGBM が「取る／見送る」だけを決め、損切り・決済・サイズは変えない。
+
+- ラベル：候補日から実際にエンジンで入って決済したときの R（`fxpaper/meta.py` の `trade_from`）
+- 学習：毎年1月1日に作り直し、その時点で**決済済み**の候補だけを使う（ラベルの未来漏れなし）
+- 比較：フィルターなし、同じ採用率のランダムフィルター100回
+- 結果は `site/research/ml.json`。LightGBM は `requirements-ml.txt`（毎時の update には入れていない）
+
 ### v2（60/40 80%＋A 20%）のフォワード
 
 `paper_etf.py` が平日の米国市場終了後（`etf-paper` ワークフロー、日本時間 朝7:41ごろ）に、月末に決めたAの比率を記録し、ブレンドと60/40の基準価額を積み上げる（追記のみ）。開始は 2026-12-02 の終値、評価は 2027-12-31 と 2028-12-31。結果はペーパータブの下に表示。
@@ -125,6 +134,8 @@ fxpaper/broker.py      Alpaca クライアント（ペーパー専用）
 research_past.py       v2 を 1975〜2006 の代用データで検証（v2-past）
 fxpaper/pastdata.py    過去期間の代用データ（指数・合成国債・BIS為替）
 fxpaper/tsmom.py       ETFトレンドフォローのエンジン
+research_ml.py         fx_meta_v1 の事前登録検証（機械学習フィルター）
+fxpaper/meta.py        候補・特徴量・ラベル・ウォークフォワード・フィルター付きエンジン
 rates/                 日銀政策金利の履歴
 site/                  ダッシュボード（Lightweight Charts v5.3.0 同梱）
 state/                 ペーパー口座の状態（Actions が commit）

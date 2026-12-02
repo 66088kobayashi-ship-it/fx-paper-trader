@@ -1,0 +1,3 @@
+# fx_meta_v1 only (research_ml.py, the ml and ci workflows). The hourly update does not need it.
+-r requirements.txt
+lightgbm==4.7.0
