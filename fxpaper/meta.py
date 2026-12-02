@@ -33,23 +33,23 @@ FEATURES = [
     "short",  # 1 for a short candidate
 ]
 
-LGB_PARAMS = dict(
+LGB_PARAMS = dict(  # native lightgbm.train (no scikit-learn needed)
     objective="binary",
-    n_estimators=200,
     learning_rate=0.03,
     num_leaves=7,
     max_depth=3,
-    min_child_samples=50,
-    subsample=0.8,
-    subsample_freq=1,
-    colsample_bytree=0.8,
-    reg_lambda=1.0,
-    random_state=0,
-    n_jobs=1,
+    min_data_in_leaf=50,
+    bagging_fraction=0.8,
+    bagging_freq=1,
+    feature_fraction=0.8,
+    lambda_l2=1.0,
+    seed=0,
+    num_threads=1,
     deterministic=True,
     force_row_wise=True,
     verbose=-1,
 )
+N_TREES = 200
 THRESHOLD = 0.5
 MIN_TRAIN = 200
 
@@ -181,9 +181,8 @@ def fit(train: pd.DataFrame):
     y = (train["r"] > 0).astype(int).to_numpy()
     if len(train) < MIN_TRAIN or y.min() == y.max():
         raise ValueError(f"not enough training data ({len(train)} events, classes {sorted(set(y))})")
-    m = lgb.LGBMClassifier(**LGB_PARAMS)
-    m.fit(train[FEATURES], y, sample_weight=train_weights(train))
-    return m
+    ds = lgb.Dataset(train[FEATURES].to_numpy(dtype=float), label=y, weight=train_weights(train), feature_name=FEATURES)
+    return lgb.train(LGB_PARAMS, ds, num_boost_round=N_TREES)
 
 
 def walk_forward(ev: pd.DataFrame, first_year: int, last_year: int) -> tuple[pd.Series, list[dict]]:
@@ -198,8 +197,8 @@ def walk_forward(ev: pd.DataFrame, first_year: int, last_year: int) -> tuple[pd.
             continue
         train = ev[ev["exit_date"].notna() & (ev["exit_date"] < cut)]
         m = fit(train)
-        prob[test] = m.predict_proba(ev.loc[test, FEATURES])[:, 1]
-        gain = m.booster_.feature_importance("gain")
+        prob[test] = m.predict(ev.loc[test, FEATURES].to_numpy(dtype=float))
+        gain = m.feature_importance("gain")
         folds.append(
             {
                 "year": y,
