@@ -57,6 +57,15 @@ def main() -> int:
         print(f"[past]   {k}: {v}")
     print(f"[past] eligible at {start_row}: {len(eligible_start)} {eligible_start}")
     if a.check:
+        # data sanity only: units, splices, extreme moves. No strategy or benchmark returns.
+        probe = ["1975-01-02", "1981-09-30", "1998-12-31", "1999-01-04", "2006-12-29"]
+        print("[past] rf (decimal) at probes: " + ", ".join(f"{d} {rf_ann.get(d, float('nan')):.4f}" for d in probe))
+        for k in px.columns:
+            s = px[k]
+            vals = ", ".join(f"{d} {s.get(d, float('nan')):.5g}" for d in probe)
+            dr = s.pct_change(fill_method=None)
+            top = dr.abs().sort_values(ascending=False).head(3)
+            print(f"[past]   {k}: {vals} | max|daily| " + ", ".join(f"{d} {dr[d]:+.3f}" for d in top.index))
         print("[past] --check: data coverage only, no performance computed")
         return 0
 

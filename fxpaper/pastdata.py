@@ -231,6 +231,17 @@ def build(check_only: bool = False) -> tuple[pd.DataFrame, pd.Series, dict]:
     if "DCOILWTICO" in raw:
         px["WTI"] = on_cal(raw["DCOILWTICO"][raw["DCOILWTICO"] > 0])
 
+    for sid in ("DGS10", "DGS5", "DTB3"):
+        if sid in raw:
+            s = raw[sid]
+            info[sid]["levels"] = {d: (round(float(s[s.index <= d].iloc[-1]), 3) if (s.index <= d).any() else None) for d in ("1975-01-02", "1981-09-30", "2006-12-29")}
+    if "DEXGEUS" in raw and "DEXUSEU" in raw:
+        g, e = raw["DEXGEUS"], raw["DEXUSEU"]
+        last_dem = g[g.index <= "1998-12-31"]
+        first_eur = e[e.index >= "1999-01-01"]
+        if len(last_dem) and len(first_eur):
+            info["DEM_splice"] = {"usd_per_dem_1998": round(1 / float(last_dem.iloc[-1]), 5), "usd_per_dem_1999_from_eur": round(float(first_eur.iloc[0]) / EUR_DEM, 5),
+                                  "dates": [last_dem.index[-1], first_eur.index[0]]}
     px = pd.DataFrame(px)[[k for k in ASSETS if k in px]]
     rf = on_cal(raw["DTB3"]) / 100.0 if "DTB3" in raw else pd.Series(0.0, index=idx)
     for k in px.columns:
