@@ -34,6 +34,18 @@ from fxpaper.strategy import Params, new_state, prepare, run
 
 ROOT = Path(__file__).resolve().parent
 
+# (yfinance symbols to try, display name, quote currency, pip, typical retail spread in pips)
+PAIRS = [
+    (["USDJPY=X", "JPY=X"], "USD/JPY", "JPY", 0.01, 0.3),
+    (["EURJPY=X"], "EUR/JPY", "JPY", 0.01, 0.5),
+    (["EURUSD=X"], "EUR/USD", "USD", 0.0001, 0.3),
+    (["GBPUSD=X"], "GBP/USD", "USD", 0.0001, 0.8),
+    (["AUDUSD=X"], "AUD/USD", "USD", 0.0001, 0.5),
+    (["NZDUSD=X"], "NZD/USD", "USD", 0.0001, 1.0),
+    (["CAD=X", "USDCAD=X"], "USD/CAD", "CAD", 0.0001, 1.0),
+    (["CHF=X", "USDCHF=X"], "USD/CHF", "CHF", 0.0001, 1.0),
+]
+
 GRID = {
     "sma_period": [100, 150, 200, 250],
     "atr_mult": [2.0, 2.5, 3.0, 3.5, 4.0],
@@ -124,6 +136,94 @@ def clean(d: dict) -> dict:
     return {k: (r(v) if isinstance(v, float) else v) for k, v in d.items() if not k.startswith("_")}
 
 
+def sweep_summary(rows: list[dict], is_current) -> dict:
+    sh = np.array([x["sharpe"] if x["sharpe"] is not None else np.nan for x in rows])
+    h1 = np.array([x["sharpe_h1"] if x["sharpe_h1"] is not None else np.nan for x in rows])
+    h2 = np.array([x["sharpe_h2"] if x["sharpe_h2"] is not None else np.nan for x in rows])
+    ok = ~np.isnan(h1) & ~np.isnan(h2)
+    rank_corr = float(pd.Series(h1[ok]).rank().corr(pd.Series(h2[ok]).rank())) if ok.sum() > 5 else None
+    cur_row = next((x for x in rows if is_current(x)), None)
+    order = sorted(rows, key=lambda x: -(x["sharpe"] if x["sharpe"] is not None else -9))
+    return {
+        "n": len(rows),
+        "pct_sharpe_pos": r(np.nanmean(sh > 0)),
+        "median_sharpe": r(np.nanmedian(sh)),
+        "pct_both_halves_pos": r(np.mean((h1 > 0) & (h2 > 0))),
+        "rank_corr_halves": r(rank_corr),
+        "current_rank": (order.index(cur_row) + 1) if cur_row else None,
+        "best": order[0],
+        "top": order[:5],
+    }
+
+
+def asof(dates: np.ndarray, src_dates: np.ndarray, src_vals: np.ndarray) -> np.ndarray:
+    idx = np.searchsorted(src_dates, dates, side="right") - 1
+    out = src_vals[np.clip(idx, 0, None)].astype(float)
+    out[idx < 0] = np.nan
+    return out
+
+
+def load_pairs(a, cfg, now, usdjpy: pd.DataFrame) -> tuple[dict, list]:
+    """Return {name: df with qjpy} for every pair that could be loaded."""
+    frames, missing = {}, []
+    for syms, name, quote, pip, spread in PAIRS:
+        if name == "USD/JPY":
+            df = usdjpy[["date", "open", "high", "low", "close"]].copy()
+        else:
+            df = None
+            for sym in syms:
+                try:
+                    if a.pairs_dir:
+                        raw, tz = D.load_csv(str(Path(a.pairs_dir) / (name.replace("/", "") + ".csv")))
+                    else:
+                        raw, tz = D.fetch_daily(sym, cfg["data_start"], retries=2)
+                    df, _ = D.split_complete(raw, tz, now)
+                    break
+                except Exception as e:
+                    print(f"[portfolio] {sym}: {e!r}")
+            if df is None or len(df) < 600:
+                missing.append(name)
+                continue
+        frames[name] = {"df": df, "quote": quote, "pip": pip, "spread": spread}
+
+    uj = usdjpy[["date", "close"]]
+    ujd, ujv = uj["date"].to_numpy(), uj["close"].to_numpy()
+    for name, f in frames.items():
+        d = f["df"]["date"].to_numpy()
+        if f["quote"] == "JPY":
+            q = np.ones(len(d))
+        elif f["quote"] == "USD":
+            q = asof(d, ujd, ujv)
+        else:  # USD/xxx pair: xxx->JPY = USDJPY / USDxxx
+            q = asof(d, ujd, ujv) / f["df"]["close"].to_numpy()
+        f["df"] = f["df"].assign(qjpy=q).dropna(subset=["qjpy"]).reset_index(drop=True)
+    return frames, missing
+
+
+def portfolio(frames: dict, base: Params, start: str, split: str, cache: dict, combo: dict | None = None) -> dict:
+    """Run every pair with the same rules on its own JPY sub-account (risk_per_trade each);
+    the portfolio P&L is the sum of the sub-account P&Ls."""
+    pnl_by_pair, per_pair, n_trades = {}, [], 0
+    for name, f in frames.items():
+        p = replace(base, pip=f["pip"], spread_pips=f["spread"], swap=False, **(combo or {}))
+        key = (name, p.sma_period, p.atr_period, p.breakout_lookback)
+        if key not in cache:
+            cache[key] = prepare(f["df"], p)
+        res = evaluate(cache[key], p, start, split)
+        st = res.pop("_state")
+        pnl_by_pair[name] = pd.Series({e["time"]: e["value"] - p.initial_capital for e in st["equity"]})
+        n_trades += res["n_trades"]
+        per_pair.append({"name": name, **clean(res), "pnl": r(st["equity"][-1]["value"] - p.initial_capital, 0)})
+    pnl = pd.DataFrame(pnl_by_pair).sort_index().ffill().fillna(0.0)
+    eq = base.initial_capital + pnl.sum(axis=1)
+    out = curve_summary(list(eq.values), list(eq.index), base.initial_capital, split)
+    out["n_trades"] = n_trades
+    out["_equity"] = eq
+    out["_pairs"] = per_pair
+    out["_daily_corr"] = float(np.nanmean(np.where(np.eye(pnl.shape[1]) == 1, np.nan, pnl.diff().corr().to_numpy()))) if pnl.shape[1] > 1 else None
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=str(ROOT / "config.json"))
@@ -131,6 +231,8 @@ def main() -> int:
     ap.add_argument("--csv")
     ap.add_argument("--usd-rate", type=float)
     ap.add_argument("--now")
+    ap.add_argument("--pairs-dir", help="offline: directory with <PAIR>.csv for the portfolio (e.g. EURUSD.csv)")
+    ap.add_argument("--skip-portfolio", action="store_true")
     a = ap.parse_args()
     t0 = time.time()
 
@@ -178,26 +280,13 @@ def main() -> int:
         rows.append({"sma": sma, "atr_mult": mult, "lookback": lb, "side": side, **clean(res)})
     print(f"[research] {len(rows)} combos in {time.time() - t0:.1f}s")
 
-    sh = np.array([x["sharpe"] if x["sharpe"] is not None else np.nan for x in rows])
-    h1 = np.array([x["sharpe_h1"] if x["sharpe_h1"] is not None else np.nan for x in rows])
-    h2 = np.array([x["sharpe_h2"] if x["sharpe_h2"] is not None else np.nan for x in rows])
-    ok = ~np.isnan(h1) & ~np.isnan(h2)
-    rank_corr = float(pd.Series(h1[ok]).rank().corr(pd.Series(h2[ok]).rank())) if ok.sum() > 5 else None
     cur_side = "both" if base.allow_short else "long"
-    cur_row = next(
-        (x for x in rows if x["sma"] == base.sma_period and x["atr_mult"] == base.atr_mult and x["lookback"] == base.breakout_lookback and x["side"] == cur_side),
-        None,
-    )
-    order = sorted(rows, key=lambda x: -(x["sharpe"] if x["sharpe"] is not None else -9))
+
+    def is_current(x, side=cur_side):
+        return x["sma"] == base.sma_period and x["atr_mult"] == base.atr_mult and x["lookback"] == base.breakout_lookback and x["side"] == side
+
     summary = {
-        "n": len(rows),
-        "pct_sharpe_pos": r(np.nanmean(sh > 0)),
-        "median_sharpe": r(np.nanmedian(sh)),
-        "pct_both_halves_pos": r(np.mean((h1 > 0) & (h2 > 0))),
-        "rank_corr_halves": r(rank_corr),
-        "current_rank": (order.index(cur_row) + 1) if cur_row else None,
-        "best": order[0],
-        "top": order[:5],
+        **sweep_summary(rows, is_current),
         "by_side": {
             s: {"median_sharpe": r(np.nanmedian([x["sharpe"] for x in rows if x["side"] == s and x["sharpe"] is not None])),
                 "pct_sharpe_pos": r(np.mean([(x["sharpe"] or 0) > 0 for x in rows if x["side"] == s]))}
@@ -219,8 +308,41 @@ def main() -> int:
         "sides": side_breakdown(cur["_state"]["trades"]),
         "grid": {"axes": {"sma": GRID["sma_period"], "atr_mult": GRID["atr_mult"], "lookback": GRID["breakout_lookback"], "side": GRID["side"]}, "rows": rows},
         "summary": summary,
-        "runtime_s": round(time.time() - t0, 1),
     }
+
+    # ---- 4: multi-pair portfolio (price only; swap not modelled across currencies)
+    if not a.skip_portfolio:
+        frames, missing = load_pairs(a, cfg, now, df)
+        pcache: dict = {}
+        cur_pf = portfolio(frames, base, start, split, pcache)
+        prows = []
+        for sma, mult, lb in itertools.product(GRID["sma_period"], GRID["atr_mult"], GRID["breakout_lookback"]):
+            res = portfolio(frames, base, start, split, pcache, {"sma_period": sma, "atr_mult": mult, "breakout_lookback": lb, "allow_short": True})
+            prows.append({"sma": sma, "atr_mult": mult, "lookback": lb, "side": "both", **clean(res)})
+        eq = cur_pf["_equity"]
+        bh = []
+        for name, f in frames.items():
+            c = f["df"].loc[f["df"]["date"] >= start, "close"].to_numpy()
+            rets = np.diff(c) / c[:-1]
+            bh.append(r(sharpe(rets, 260.0)))
+        pairs_out = [{**pp, "bh_sharpe": b, "bars": int((frames[pp["name"]]["df"]["date"] >= start).sum())} for pp, b in zip(cur_pf["_pairs"], bh)]
+        out["portfolio"] = {
+            "pairs": pairs_out,
+            "missing": missing,
+            "current": clean({k: v for k, v in cur_pf.items()}),
+            "avg_pair_corr": r(cur_pf["_daily_corr"]),
+            "equity": [{"time": t, "value": round(float(v))} for t, v in eq.items()],
+            "grid": {"axes": {"sma": GRID["sma_period"], "atr_mult": GRID["atr_mult"], "lookback": GRID["breakout_lookback"], "side": ["both"]}, "rows": prows},
+            "summary": sweep_summary(prows, lambda x: is_current(x, "both")),
+        }
+        pc = out["portfolio"]["current"]
+        ps = out["portfolio"]["summary"]
+        print(f"[portfolio] {len(frames)} pairs (missing {missing}); current sharpe {pc['sharpe']} (h1 {pc['sharpe_h1']}, h2 {pc['sharpe_h2']}), dd {pc['max_dd']}, trades {pc['n_trades']}, avg corr {out['portfolio']['avg_pair_corr']}")
+        for pp in pairs_out:
+            print(f"   {pp['name']}: sharpe {pp['sharpe']}  bh {pp['bh_sharpe']}  trades {pp['n_trades']}  pnl {pp['pnl']}")
+        print(f"   sweep: sharpe>0 {ps['pct_sharpe_pos']}, median {ps['median_sharpe']}, both halves>0 {ps['pct_both_halves_pos']}, rank corr {ps['rank_corr_halves']}, current rank {ps['current_rank']}/{ps['n']}")
+
+    out["runtime_s"] = round(time.time() - t0, 1)
     path = Path(a.out)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")

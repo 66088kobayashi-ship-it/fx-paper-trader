@@ -74,8 +74,17 @@
     <div id="rs-sides" class="sides"></div>
   </section>
 
+  <section class="card" data-view="research" hidden id="pf-card">
+    <h2>8通貨ペアのポートフォリオ <small>同じルール・各ペアにリスク1%・スワップ除く</small></h2>
+    <div class="kpis small-kpis" id="pf-kpis"></div>
+    <div id="pf-chart" class="chart small"></div>
+    <table class="pairs" id="pf-pairs"></table>
+    <p class="note" id="pf-note"></p>
+  </section>
+
   <section class="card" data-view="research" hidden>
     <h2>パラメータ別のシャープレシオ <small>行 SMA × 列 ATR倍率</small></h2>
+    <div class="chips" id="rs-target"></div>
     <div class="chips" id="rs-lb"></div>
     <div class="chips" id="rs-side"></div>
     <div id="rs-heat" class="heat"></div>

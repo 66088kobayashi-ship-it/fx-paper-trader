@@ -20,6 +20,11 @@ Rules:
   If breakout_lookback == 0, entry fires on the trend alone, and after an exit
   the same direction is blocked until the trend flips (prevents churn).
 
+Quote currency:
+  Prices are in the pair's quote currency; the account is in JPY. An optional
+  bar column `qjpy` (quote -> JPY rate, 1.0 for xxx/JPY pairs) converts sizing,
+  P&L, mark-to-market and swap. Without it everything is treated as JPY.
+
 Swap (rollover):
   A position held from one bar to the next accrues
       units * prev_close * (dir * carry - swap_markup) * calendar_days / 365
@@ -112,13 +117,13 @@ def _ok(x) -> bool:
     return x is not None and not (isinstance(x, float) and math.isnan(x))
 
 
-def _open(s: dict, p: Params, direction: int, fill: float, date: str, atr_sig: float, sig_date: str) -> None:
+def _open(s: dict, p: Params, direction: int, fill: float, date: str, atr_sig: float, sig_date: str, q: float = 1.0) -> None:
     stop_dist = p.atr_mult * atr_sig
-    if stop_dist <= 0:
+    if stop_dist <= 0 or q <= 0:
         return
     equity = s["cash"]
-    units = math.floor(equity * p.risk_per_trade / stop_dist / p.lot_size) * p.lot_size
-    cap = math.floor(equity * p.max_leverage / fill / p.lot_size) * p.lot_size
+    units = math.floor(equity * p.risk_per_trade / (stop_dist * q) / p.lot_size) * p.lot_size
+    cap = math.floor(equity * p.max_leverage / (fill * q) / p.lot_size) * p.lot_size
     units = min(units, cap)
     if units <= 0:
         return
@@ -133,17 +138,17 @@ def _open(s: dict, p: Params, direction: int, fill: float, date: str, atr_sig: f
         "init_stop": stop,
         "stop": stop,
         "extreme": fill,
-        "risk_jpy": units * stop_dist,
+        "risk_jpy": units * stop_dist * q,
         "bars": 0,
         "swap": 0.0,
     }
     s["next_id"] += 1
 
 
-def _close(s: dict, p: Params, fill: float, date: str, reason: str) -> None:
+def _close(s: dict, p: Params, fill: float, date: str, reason: str, q: float = 1.0) -> None:
     pos = s["position"]
     d = pos["dir"]
-    price_pnl = d * pos["units"] * (fill - pos["entry_price"])
+    price_pnl = d * pos["units"] * (fill - pos["entry_price"]) * q
     swap = pos.get("swap", 0.0)
     pnl = price_pnl + swap
     s["cash"] += price_pnl  # swap was already booked daily
@@ -182,24 +187,29 @@ def process_bar(s: dict, b: dict, p: Params) -> None:
     if pos and p.swap and s["last_bar"] and _ok(s.get("last_carry")) and s.get("last_close"):
         days = (date_ord(date) - date_ord(s["last_bar"]))
         amt = pos["units"] * s["last_close"] * (pos["dir"] * s["last_carry"] - p.swap_markup) * days / 365.0
+        amt *= s.get("last_q") or 1.0
         pos["swap"] = pos.get("swap", 0.0) + amt
         s["cash"] += amt
+
+    q = b.get("qjpy", 1.0)
+    if not _ok(q):
+        q = 1.0
 
     # 1) fill orders queued at the previous close
     pend, s["pending"] = s["pending"], None
     if pend:
         if pend["type"] == "entry" and s["position"] is None:
-            _open(s, p, pend["dir"], b["open"] + pend["dir"] * half, date, pend["atr"], pend["signal_date"])
+            _open(s, p, pend["dir"], b["open"] + pend["dir"] * half, date, pend["atr"], pend["signal_date"], q)
         elif pend["type"] == "exit" and s["position"] is not None:
-            _close(s, p, b["open"] - s["position"]["dir"] * half, date, pend["reason"])
+            _close(s, p, b["open"] - s["position"]["dir"] * half, date, pend["reason"], q)
 
     # 2) protective stop, intrabar
     pos = s["position"]
     if pos:
         if pos["dir"] == 1 and b["low"] <= pos["stop"]:
-            _close(s, p, min(b["open"], pos["stop"]) - half - slip, date, "stop")
+            _close(s, p, min(b["open"], pos["stop"]) - half - slip, date, "stop", q)
         elif pos["dir"] == -1 and b["high"] >= pos["stop"]:
-            _close(s, p, max(b["open"], pos["stop"]) + half + slip, date, "stop")
+            _close(s, p, max(b["open"], pos["stop"]) + half + slip, date, "stop", q)
 
     pos = s["position"]
     s["stops"].append({"time": date, "value": pos["stop"]} if pos else {"time": date})
@@ -243,13 +253,15 @@ def process_bar(s: dict, b: dict, p: Params) -> None:
     unreal = 0.0
     if pos:
         pos["bars"] += 1
-        unreal = pos["dir"] * pos["units"] * ((b["close"] - pos["dir"] * half) - pos["entry_price"])
+        unreal = pos["dir"] * pos["units"] * ((b["close"] - pos["dir"] * half) - pos["entry_price"]) * q
         s["bars_in_pos"] += 1
     s["equity"].append({"time": date, "value": s["cash"] + unreal})
     s["bars"] += 1
     s["last_bar"] = date
     s["last_close"] = b["close"]
     s["last_carry"] = b.get("carry", 0.0)
+    if q != 1.0:
+        s["last_q"] = q
 
 
 def date_ord(d: str) -> int:
@@ -258,8 +270,9 @@ def date_ord(d: str) -> int:
 
 def bars_from(df: pd.DataFrame) -> list[dict]:
     cols = ["date", "open", "high", "low", "close", "sma", "atr", "hh", "ll"]
-    if "carry" in df.columns:
-        cols.append("carry")
+    for c in ("carry", "qjpy"):
+        if c in df.columns:
+            cols.append(c)
     return df[cols].to_dict("records")
 
 
@@ -270,6 +283,6 @@ def run(df_prepared: pd.DataFrame, p: Params, state: dict | None = None) -> dict
     return s
 
 
-def unrealized(pos: dict, price: float, p: Params) -> float:
+def unrealized(pos: dict, price: float, p: Params, q: float = 1.0) -> float:
     half = p.spread_pips * p.pip / 2.0
-    return pos["dir"] * pos["units"] * ((price - pos["dir"] * half) - pos["entry_price"])
+    return pos["dir"] * pos["units"] * ((price - pos["dir"] * half) - pos["entry_price"]) * q

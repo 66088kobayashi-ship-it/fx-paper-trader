@@ -29,7 +29,8 @@
   let tradeLimit = 30;
   let priceLines = [];
   let R = null;
-  let rs = { lb: null, side: null, sel: null };
+  let rs = { lb: null, side: null, sel: null, target: "usdjpy" };
+  let pfChart = null, pfSeries = null;
 
   // ---------- charts
   const C = { text: "#8b95a7", grid: "rgba(148,163,184,0.07)", up: "#22c55e", down: "#ef4444", sma: "#f59e0b", stop: "#f472b6", accent: "#60a5fa" };
@@ -324,7 +325,18 @@
     lines.push(`比較：USD/JPYを1倍で買って持つだけでシャープ <b>${sh(bh.sharpe)}</b>、年率 ${pct(bh.cagr, true, 1)}（最大DD ${pct(bh.max_dd, false, 0)}）。`);
     const rc = S.rank_corr_halves;
     const rcTxt = rc == null ? "" : rc < 0.2 ? "前半で良かった設定が後半も良いとは言えず、<b>パラメータを選び直して勝てる根拠は弱い</b>。" : rc < 0.5 ? "前半と後半の相関は弱く、設定選びの効果は限定的。" : "設定の良し悪しは期間をまたいで比較的安定。";
-    lines.push(`パラメータ${S.n}通り中 <b>${pct(S.pct_sharpe_pos, false, 0)}</b> がシャープ>0（中央値 ${sh(S.median_sharpe)}）。前半と後半の順位相関は ${sh(rc)}。${rcTxt}`);
+    lines.push(`USD/JPYでは、パラメータ${S.n}通り中 <b>${pct(S.pct_sharpe_pos, false, 0)}</b> がシャープ>0（中央値 ${sh(S.median_sharpe)}）。前半と後半の順位相関は ${sh(rc)}。${rcTxt}`);
+    const P = R.portfolio;
+    if (P) {
+      const c = P.current, ps = P.summary;
+      const posPairs = P.pairs.filter((x) => (x.sharpe ?? 0) > 0).length;
+      const strong = c.sharpe != null && c.sharpe >= 0.5 && (c.sharpe_h1 ?? 0) > 0.2 && (c.sharpe_h2 ?? 0) > 0.2;
+      const weak = c.sharpe == null || c.sharpe < 0.3 || (c.sharpe_h1 ?? 0) <= 0 || (c.sharpe_h2 ?? 0) <= 0;
+      const pv = strong ? "分散するとタイミングの優位性が<b>前半・後半とも</b>見える。トレンドフォロー自体は機能している可能性が高い。"
+        : weak ? "分散しても<b>タイミングの優位性は確認できない</b>。"
+        : "分散で一定の改善はあるが、優位性は弱い。";
+      lines.push(`${P.pairs.length}ペアのポートフォリオ（スワップ除く）では、現行ルールのシャープ <b>${sh(c.sharpe)}</b>（前半 ${sh(c.sharpe_h1)} / 後半 ${sh(c.sharpe_h2)}）。プラスのペアは ${posPairs}/${P.pairs.length}、パラメータ${ps.n}通りの中央値 ${sh(ps.median_sharpe)}、順位相関 ${sh(ps.rank_corr_halves)}。${pv}`);
+    }
     $("#rs-verdict").innerHTML = lines.map((x) => `<p>${x}</p>`).join("");
 
     // variants
@@ -351,15 +363,24 @@
         <div><span>平均R</span><b>${x.avg_r == null ? "—" : sh(x.avg_r)}</b></div></div>`;
     }).join("");
 
+    renderPortfolio();
+
     // heatmap filters
-    const ax = R.grid.axes;
+    const PF = rs.target === "pf" && R.portfolio;
+    const G = PF ? R.portfolio : { grid: R.grid, summary: R.summary };
+    if (PF) rs.side = "both";
+    $("#rs-target").innerHTML = `<span class="lbl">対象</span>` + [["usdjpy", "USD/JPY"], ["pf", `${R.portfolio ? R.portfolio.pairs.length : 8}ペア`]]
+      .filter(([k]) => k === "usdjpy" || R.portfolio)
+      .map(([k, t]) => `<button data-t="${k}" class="${rs.target === k ? "on" : ""}">${t}</button>`).join("");
+    $("#rs-target").querySelectorAll("button").forEach((el) => el.addEventListener("click", () => { rs.target = el.dataset.t; rs.sel = null; if (rs.target === "usdjpy") rs.side = b.allow_short ? "both" : "long"; renderResearch(); }));
+    const ax = G.grid.axes;
     $("#rs-lb").innerHTML = `<span class="lbl">ブレイク期間</span>` + ax.lookback.map((x) => `<button data-lb="${x}" class="${x === rs.lb ? "on" : ""}">${lbName(x)}</button>`).join("");
     $("#rs-side").innerHTML = `<span class="lbl">方向</span>` + ax.side.map((x) => `<button data-side="${x}" class="${x === rs.side ? "on" : ""}">${sideName(x)}</button>`).join("");
     $("#rs-lb").querySelectorAll("button").forEach((el) => el.addEventListener("click", () => { rs.lb = +el.dataset.lb; rs.sel = null; renderResearch(); }));
     $("#rs-side").querySelectorAll("button").forEach((el) => el.addEventListener("click", () => { rs.side = el.dataset.side; rs.sel = null; renderResearch(); }));
 
     // heatmap
-    const rows = R.grid.rows;
+    const rows = G.grid.rows;
     const isCur = (x) => x.sma === b.sma_period && x.atr_mult === b.atr_mult && x.lookback === b.breakout_lookback && x.side === (b.allow_short ? "both" : "long");
     const heat = $("#rs-heat");
     heat.style.gridTemplateColumns = `52px repeat(${ax.atr_mult.length}, 1fr)`;
@@ -378,14 +399,46 @@
     $("#rs-cell").innerHTML = selRow ? comboDetail(selRow) + (isCur(selRow) ? "（現行ルール）" : "") : "セルをタップすると詳細を表示（白枠＝現行ルール）";
 
     // robustness
-    $("#rs-split").textContent = `${ymd(R.period.start)}〜${ymd(R.period.split)} / ${ymd(R.period.split)}〜`;
+    $("#rs-split").textContent = `${PF ? "8ペア" : "USD/JPY"}・${ymd(R.period.start)}〜${ymd(R.period.split)} / ${ymd(R.period.split)}〜`;
+    const SS = G.summary;
     $("#rs-robust").innerHTML = [
-      kpi("シャープ>0 の割合", pct(S.pct_sharpe_pos, false, 0), "", `${S.n}通り・中央値 ${sh(S.median_sharpe)}`),
-      kpi("前半・後半とも>0", pct(S.pct_both_halves_pos, false, 0)),
-      kpi("順位相関（前半↔後半）", sh(rc), "", "1に近いほど再現性あり"),
-      kpi("現行ルールの順位", S.current_rank ? `${S.current_rank}位` : "—", "", `${S.n}通り中`),
+      kpi("シャープ>0 の割合", pct(SS.pct_sharpe_pos, false, 0), "", `${SS.n}通り・中央値 ${sh(SS.median_sharpe)}`),
+      kpi("前半・後半とも>0", pct(SS.pct_both_halves_pos, false, 0)),
+      kpi("順位相関（前半↔後半）", sh(SS.rank_corr_halves), "", "1に近いほど再現性あり"),
+      kpi("現行ルールの順位", SS.current_rank ? `${SS.current_rank}位` : "—", "", `${SS.n}通り中`),
     ].join("");
     renderScatter(rows, isCur);
+  }
+
+  function renderPortfolio() {
+    const P = R.portfolio;
+    $("#pf-card").hidden = !P;
+    if (!P) return;
+    const c = P.current;
+    $("#pf-kpis").innerHTML = [
+      kpi("シャープ", sh(c.sharpe), cls(c.sharpe), `前半 ${sh(c.sharpe_h1)} / 後半 ${sh(c.sharpe_h2)}`),
+      kpi("最大ドローダウン", pct(c.max_dd, false, 1), c.max_dd < 0 ? "down" : ""),
+      kpi("損益（元本100万円）", pct(c.return, true, 1), cls(c.return), `年率 ${pct(c.cagr, true, 1)}`),
+      kpi("取引数", `${c.n_trades}`, "", `ペア間の日次相関 ${sh(P.avg_pair_corr)}`),
+    ].join("");
+    if (!pfChart) {
+      pfChart = LC.createChart($("#pf-chart"), { ...base, timeScale: { ...base.timeScale, fixRightEdge: true }, handleScroll: false, handleScale: false });
+      pfSeries = pfChart.addSeries(LC.BaselineSeries, {
+        baseValue: { type: "price", price: 1000000 },
+        topLineColor: C.up, topFillColor1: "rgba(34,197,94,0.28)", topFillColor2: "rgba(34,197,94,0.02)",
+        bottomLineColor: C.down, bottomFillColor1: "rgba(239,68,68,0.02)", bottomFillColor2: "rgba(239,68,68,0.28)",
+        lineWidth: 2, priceLineVisible: false,
+        priceFormat: { type: "custom", minMove: 1, formatter: (v) => nf0.format(Math.round(v)) },
+      });
+    }
+    pfSeries.applyOptions({ baseValue: { type: "price", price: R.base.initial_capital } });
+    pfSeries.setData(P.equity);
+    pfChart.timeScale().fitContent();
+    $("#pf-pairs").innerHTML = `<tr><th>ペア</th><th>シャープ</th><th>前半 / 後半</th><th>取引</th><th>買い持ち</th></tr>` +
+      P.pairs.slice().sort((x, y) => (y.sharpe ?? -9) - (x.sharpe ?? -9)).map((x) => `
+        <tr><td>${esc(x.name)}</td><td class="${cls(x.sharpe)}"><b>${sh(x.sharpe)}</b></td>
+        <td><small>${sh(x.sharpe_h1)} / ${sh(x.sharpe_h2)}</small></td><td>${x.n_trades}</td><td><small>${sh(x.bh_sharpe)}</small></td></tr>`).join("");
+    $("#pf-note").innerHTML = `買い持ちは各ペアを1倍で買って持った場合のシャープ（現地通貨）。通貨ペアの表記の向きで符号が変わるので、0付近なら「方向に賭けても儲からないペア」。そこでトレンドフォローがプラスなら、利益は相場の偏りではなくタイミングから来ている。${P.missing && P.missing.length ? `取得できなかったペア：${P.missing.join("、")}` : ""}`;
   }
 
   function renderScatter(rows, isCur) {

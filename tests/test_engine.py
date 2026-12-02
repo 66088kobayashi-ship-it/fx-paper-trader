@@ -163,3 +163,30 @@ def test_swap_included_in_trade_pnl():
     # equity reconciles: cash == initial + sum of closed trade pnl (+ open position swap)
     open_swap = s["position"]["swap"] if s["position"] else 0.0
     assert s["cash"] == pytest.approx(p.initial_capital + sum(t["pnl"] for t in s["trades"]) + open_swap)
+
+
+def test_quote_currency_conversion():
+    """EUR/USD-style pair: P&L and risk are converted to JPY via qjpy."""
+    p = Params(pip=0.0001, spread_pips=0.0, stop_slippage_pips=0.0, swap=False)
+    s = new_state(p)
+    nan = math.nan
+    # queue a long entry with ATR 0.01 -> stop distance 0.03 USD
+    s["pending"] = {"type": "entry", "dir": 1, "atr": 0.01, "signal_date": "2026-01-01"}
+    bar = {"date": "2026-01-02", "open": 1.10, "high": 1.10, "low": 1.10, "close": 1.10,
+           "sma": nan, "atr": nan, "hh": nan, "ll": nan, "qjpy": 150.0}
+    process_bar(s, bar, p)
+    pos = s["position"]
+    # risk 1% of 1,000,000 JPY = 10,000 JPY; per unit risk = 0.03 USD * 150 = 4.5 JPY
+    assert pos["units"] == 2000
+    assert pos["risk_jpy"] == pytest.approx(2000 * 0.03 * 150)
+    s["pending"] = {"type": "exit", "reason": "trend", "signal_date": "2026-01-02"}
+    process_bar(s, {**bar, "date": "2026-01-05", "open": 1.11, "high": 1.11, "low": 1.11, "close": 1.11, "qjpy": 160.0}, p)
+    assert s["trades"][0]["pnl"] == pytest.approx(2000 * 0.01 * 160)
+
+
+def test_qjpy_default_keeps_usdjpy_identical():
+    p = Params()
+    df = prepare(synthetic(), p)
+    a = run(df, p)
+    b = run(df.assign(qjpy=1.0), p)
+    assert a["trades"] == b["trades"] and a["equity"] == b["equity"]

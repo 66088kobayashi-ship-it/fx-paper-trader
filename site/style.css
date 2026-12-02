@@ -158,3 +158,10 @@ footer a { color: var(--muted); }
 .dot.cur { background: transparent; border: 2px solid #f1f5f9; width: 11px; height: 11px; }
 .scatter svg { width: 100%; height: auto; display: block; touch-action: manipulation; }
 .scatter text { fill: var(--muted); font-size: 10px; }
+
+.pairs { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.pairs th { color: var(--muted); font-weight: 600; font-size: 10.5px; text-align: right; padding: 4px 4px 6px; }
+.pairs th:first-child, .pairs td:first-child { text-align: left; }
+.pairs td { text-align: right; padding: 7px 4px; border-top: 1px solid var(--line); }
+.pairs td small { color: var(--muted); font-size: 10.5px; }
+#pf-chart { margin-top: 4px; }
