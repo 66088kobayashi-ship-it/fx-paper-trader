@@ -21,6 +21,8 @@
   "costs": {
     "pip": 0.01,
     "spread_pips": 0.3,
-    "stop_slippage_pips": 0.2
+    "stop_slippage_pips": 0.2,
+    "swap": true,
+    "swap_markup": 0.005
   }
 }

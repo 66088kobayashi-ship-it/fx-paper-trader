@@ -23,17 +23,18 @@
   </div>
   <div class="stale" id="stale" hidden></div>
   <nav class="seg" role="tablist">
-    <button data-mode="paper" role="tab">ペーパー（フォワード）</button>
+    <button data-mode="paper" role="tab">ペーパー</button>
     <button data-mode="backtest" role="tab">バックテスト</button>
+    <button data-mode="research" role="tab">検証</button>
   </nav>
 </header>
 
 <main>
-  <section class="card pos" id="pos"></section>
+  <section class="card pos" id="pos" data-view="trade"></section>
 
-  <section class="kpis" id="kpis"></section>
+  <section class="kpis" id="kpis" data-view="trade"></section>
 
-  <section class="card chart-card">
+  <section class="card chart-card" data-view="trade">
     <div class="chart-head">
       <div class="legend">
         <span><i class="sw sma"></i>SMA<span id="lg-sma">200</span></span>
@@ -46,16 +47,48 @@
     <div id="price-chart" class="chart"></div>
   </section>
 
-  <section class="card">
+  <section class="card" data-view="trade">
     <h2>資産推移 <small id="eq-sub"></small></h2>
     <div id="equity-chart" class="chart small"></div>
     <div class="empty" id="eq-empty" hidden>まだ確定した足がありません。最初の日足確定後に表示されます。</div>
   </section>
 
-  <section class="card">
+  <section class="card" data-view="trade">
     <h2>トレード履歴 <small id="tr-sub"></small></h2>
     <ul class="trades" id="trades"></ul>
     <button class="more" id="more" hidden>さらに表示</button>
+  </section>
+
+  <section class="card" data-view="research" hidden>
+    <h2>結論 <small id="rs-period"></small></h2>
+    <div id="rs-verdict" class="verdict"></div>
+  </section>
+
+  <section class="card" data-view="research" hidden>
+    <h2>ルール別の成績 <small>シャープレシオで比較（リスクの大きさに左右されない）</small></h2>
+    <div id="rs-variants" class="variants"></div>
+  </section>
+
+  <section class="card" data-view="research" hidden>
+    <h2>買いと売りの内訳 <small>現行ルール</small></h2>
+    <div id="rs-sides" class="sides"></div>
+  </section>
+
+  <section class="card" data-view="research" hidden>
+    <h2>パラメータ別のシャープレシオ <small>行 SMA × 列 ATR倍率</small></h2>
+    <div class="chips" id="rs-lb"></div>
+    <div class="chips" id="rs-side"></div>
+    <div id="rs-heat" class="heat"></div>
+    <div class="scale"><span>−0.6</span><i></i><span>+0.6</span></div>
+    <p id="rs-cell" class="note"></p>
+  </section>
+
+  <section class="card" data-view="research" hidden>
+    <h2>前半と後半で再現するか <small id="rs-split"></small></h2>
+    <div class="kpis small-kpis" id="rs-robust"></div>
+    <div class="legend scatter-legend"><span><i class="dot both"></i>売買両方</span><span><i class="dot long"></i>買いのみ</span><span><i class="dot cur"></i>現行ルール</span></div>
+    <div id="rs-scatter" class="scatter"></div>
+    <p id="rs-pt" class="note">点をタップすると詳細を表示</p>
   </section>
 
   <section class="card rules">
@@ -65,7 +98,7 @@
 </main>
 
 <footer>
-  <p>仮想売買（ペーパートレード）の記録です。実際の取引・投資助言ではありません。スワップポイントは未計上。</p>
+  <p>仮想売買（ペーパートレード）の記録です。実際の取引・投資助言ではありません。スワップは金利差からの推定値です。</p>
   <p>Charts by <a href="https://www.tradingview.com/" rel="noopener" target="_blank">TradingView</a> Lightweight Charts™ · Data: Yahoo Finance via yfinance</p>
 </footer>
 

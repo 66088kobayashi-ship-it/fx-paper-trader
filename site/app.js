@@ -28,6 +28,8 @@
   let range = null;
   let tradeLimit = 30;
   let priceLines = [];
+  let R = null;
+  let rs = { lb: null, side: null, sel: null };
 
   // ---------- charts
   const C = { text: "#8b95a7", grid: "rgba(148,163,184,0.07)", up: "#22c55e", down: "#ef4444", sma: "#f59e0b", stop: "#f472b6", accent: "#60a5fa" };
@@ -126,6 +128,8 @@
           <div><span>保有</span><b>${pos.bars}日</b></div>
           <div><span>初期リスク</span><b>${yen(pos.risk_jpy)}</b></div>
           <div><span>初期ストップ</span><b>${px(pos.init_stop)}</b></div>
+          <div><span>スワップ累計</span><b class="${cls(pos.swap)}">${yen(pos.swap, true)}</b></div>
+          <div><span>金利差（現在）</span><b>${D.signal && D.signal.carry != null ? pct(D.signal.carry, true, 2) : "—"}</b></div>
         </div>
         ${pos.stop_breached && isPaper ? `<p class="note warn">⚠ 現在値がストップを越えています。日足確定時にストップ決済として記録されます。</p>` : ""}
         ${pendHtml}`;
@@ -152,7 +156,7 @@
     const ret = isPaper ? s.live_return : s.return;
     const items = [
       kpi(isPaper ? "評価額（含み益込み）" : "最終資産", yen(eq), "", `確定 ${yen(S.cash)}`),
-      kpi("損益", pct(ret, true, 2), cls(ret), yen(eq - D.strategy.initial_capital, true)),
+      kpi("損益", pct(ret, true, 2), cls(ret), `${yen(eq - D.strategy.initial_capital, true)}・うちスワップ ${yen(s.swap, true)}`),
       kpi("最大ドローダウン", pct(s.max_dd, false, 1), s.max_dd < 0 ? "down" : ""),
       kpi("勝率", s.win_rate == null ? "—" : pct(s.win_rate, false, 0), "", `${s.n_trades}トレード`),
       kpi("プロフィットファクター", num(s.profit_factor, 2)),
@@ -233,7 +237,7 @@
         <span class="d badge ${t.dir}">${t.dir === "long" ? "買" : "売"}</span>
         <span class="t">${ymd(t.entry_date)} → ${md(t.exit_date)} <em>${t.bars}日・${t.reason === "stop" ? "ストップ" : "トレンド反転"}</em></span>
         <span class="p ${cls(t.pnl)}">${yen(t.pnl, true)}</span>
-        <span class="s">${px(t.entry_price)} → ${px(t.exit_price)} ・ ${sign(t.pips)}${Math.abs(t.pips).toFixed(1)}pips ・ <b class="${cls(t.r)}">${sign(t.r)}${Math.abs(t.r).toFixed(2)}R</b></span>
+        <span class="s">${px(t.entry_price)} → ${px(t.exit_price)} ・ ${sign(t.pips)}${Math.abs(t.pips).toFixed(1)}pips${t.swap ? ` ・ スワップ ${yen(t.swap, true)}` : ""} ・ <b class="${cls(t.r)}">${sign(t.r)}${Math.abs(t.r).toFixed(2)}R</b></span>
       </li>`).join("");
     $("#more").hidden = list.length <= tradeLimit;
   }
@@ -248,19 +252,178 @@
       `<b>決済</b>：ATR(${p.atr_period})×${p.atr_mult} のトレーリングストップ（含み益方向にのみ移動）${p.exit_on_trend_flip ? "／終値が SMA を逆方向に抜けたら翌日始値" : ""}`,
       `<b>サイズ</b>：1回の損失が資金の${(p.risk_per_trade * 100).toFixed(1)}%になるよう ${nf0.format(p.lot_size)}通貨単位、最大${p.max_leverage}倍`,
       `<b>コスト</b>：スプレッド ${p.spread_pips}pips、ストップ時スリッページ ${p.stop_slippage_pips}pips。初期資金 ${yen(p.initial_capital)}`,
+      p.swap
+        ? `<b>スワップ</b>：米国3ヶ月金利 − 日銀政策金利 を日割り計上（業者の取り分 ${(p.swap_markup * 100).toFixed(1)}% を控除、買いは受取・売りは支払い）${D.signal && D.signal.carry != null ? `。現在の金利差 ${pct(D.signal.carry, true, 2)}` : ""}`
+        : `<b>スワップ</b>：計上しない`,
       `<b>データ</b>：日足（確定足のみで判定）。ペーパー口座は確定した足ごとに状態を保存して積み上げ、過去の記録は書き換えません`,
     ];
     $("#rules").innerHTML = items.map((x) => `<li>${x}</li>`).join("");
   }
 
   function render() {
-    const S = D[mode];
     renderHeader();
+    const research = mode === "research";
+    document.querySelectorAll("[data-view]").forEach((el) => (el.hidden = (el.dataset.view === "research") !== research));
+    if (research) return renderResearch();
+    const S = D[mode];
     renderPosition(S);
     renderKpis(S);
     renderChart(S);
     renderEquity(S);
     renderTrades(S);
+  }
+
+
+  // ---------- research tab
+  const DIV = { pos: [0x33, 0x8c, 0xed], neg: [0xeb, 0x62, 0x63], mid: [0x38, 0x38, 0x38] };
+  const SER = { both: "#338ced", long: "#e76624" };
+  const mixc = (a, b, t) => "rgb(" + a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(",") + ")";
+  const diverge = (v) => {
+    if (v == null) return "#262c38";
+    const t = Math.max(-1, Math.min(1, v / 0.6));
+    return t >= 0 ? mixc(DIV.mid, DIV.pos, t) : mixc(DIV.mid, DIV.neg, -t);
+  };
+  const sh = (v) => (v == null ? "—" : `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(2)}`);
+  const sideName = (x) => (x === "both" ? "売買両方" : "買いのみ");
+  const lbName = (x) => (x ? `${x}日` : "なし");
+  const comboName = (x) => `SMA${x.sma}・ATR×${x.atr_mult}・ブレイク${lbName(x.lookback)}・${sideName(x.side)}`;
+  const comboDetail = (x) =>
+    `<b>${comboName(x)}</b>：シャープ <b>${sh(x.sharpe)}</b>（前半 ${sh(x.sharpe_h1)} / 後半 ${sh(x.sharpe_h2)}）、年率 ${pct(x.cagr, true, 2)}、最大DD ${pct(x.max_dd, false, 1)}、${x.n_trades}トレード、PF ${num(x.pf, 2)}`;
+
+  async function loadResearch() {
+    try {
+      const r = await fetch(`research/research.json?t=${Date.now()}`, { cache: "no-store" });
+      if (!r.ok) throw new Error(r.status);
+      R = await r.json();
+    } catch (e) {
+      R = { error: e.message };
+    }
+  }
+
+  function renderResearch() {
+    if (!R) { $("#rs-verdict").innerHTML = "<p>読み込み中…</p>"; loadResearch().then(() => mode === "research" && renderResearch()); return; }
+    if (R.error) {
+      document.querySelectorAll('[data-view="research"]').forEach((el, i) => (el.hidden = i > 0));
+      $("#rs-verdict").innerHTML = "<p>検証結果がまだありません。GitHub Actions の <b>research</b> ワークフローの完了後に表示されます。</p>";
+      return;
+    }
+    const v = Object.fromEntries(R.variants.map((x) => [x.key, x]));
+    const b = R.base, S = R.summary, sd = R.sides;
+    rs.lb = rs.lb ?? b.breakout_lookback;
+    rs.side = rs.side ?? (b.allow_short ? "both" : "long");
+    $("#rs-period").textContent = `${ymd(R.period.start)}〜${ymd(R.period.end)}・${jst(R.generated_at)} 計算`;
+
+    // verdict
+    const cur = v.current, lo = v.long_only, bh = v.bh, ns = v.current_noswap;
+    const lines = [];
+    lines.push(`現行ルールのシャープは <b>${sh(cur.sharpe)}</b>（スワップなしなら ${sh(ns.sharpe)}）、年率 ${pct(cur.cagr, true, 2)}。`);
+    const shortTxt = `売りは${sd.short.n}回で ${yen(sd.short.pnl, true)}（うちスワップ ${yen(sd.short.swap, true)}）、買いは${sd.long.n}回で ${yen(sd.long.pnl, true)}（うちスワップ ${yen(sd.long.swap, true)}）。`;
+    if (lo.sharpe != null && cur.sharpe != null && lo.sharpe > cur.sharpe + 0.05)
+      lines.push(`${shortTxt}売りをやめた「買いのみ」はシャープ <b>${sh(lo.sharpe)}</b> に改善。`);
+    else lines.push(`${shortTxt}「買いのみ」はシャープ ${sh(lo.sharpe)} で、売りをやめても大きくは改善しない。`);
+    lines.push(`比較：USD/JPYを1倍で買って持つだけでシャープ <b>${sh(bh.sharpe)}</b>、年率 ${pct(bh.cagr, true, 1)}（最大DD ${pct(bh.max_dd, false, 0)}）。`);
+    const rc = S.rank_corr_halves;
+    const rcTxt = rc == null ? "" : rc < 0.2 ? "前半で良かった設定が後半も良いとは言えず、<b>パラメータを選び直して勝てる根拠は弱い</b>。" : rc < 0.5 ? "前半と後半の相関は弱く、設定選びの効果は限定的。" : "設定の良し悪しは期間をまたいで比較的安定。";
+    lines.push(`パラメータ${S.n}通り中 <b>${pct(S.pct_sharpe_pos, false, 0)}</b> がシャープ>0（中央値 ${sh(S.median_sharpe)}）。前半と後半の順位相関は ${sh(rc)}。${rcTxt}`);
+    $("#rs-verdict").innerHTML = lines.map((x) => `<p>${x}</p>`).join("");
+
+    // variants
+    $("#rs-variants").innerHTML = R.variants.map((x) => `
+      <div class="v ${x.key === "current" ? "cur" : ""}">
+        <div class="lab">${esc(x.label)}</div>
+        <div class="m">
+          <div><span>シャープ</span><b class="${cls(x.sharpe)}">${sh(x.sharpe)}</b></div>
+          <div><span>年率</span><b class="${cls(x.cagr)}">${pct(x.cagr, true, 1)}</b></div>
+          <div><span>最大DD</span><b>${pct(x.max_dd, false, 1)}</b></div>
+          <div><span>取引数</span><b>${x.key.startsWith("bh") ? "保有" : x.n_trades}</b></div>
+        </div>
+      </div>`).join("");
+
+    // sides
+    $("#rs-sides").innerHTML = ["long", "short"].map((k) => {
+      const x = sd[k];
+      return `<div class="col"><h3 class="${k === "long" ? "up" : "down"}">${k === "long" ? "買い" : "売り"}</h3>
+        <div><span>取引数</span><b>${x.n}</b></div>
+        <div><span>勝率</span><b>${x.win_rate == null ? "—" : pct(x.win_rate, false, 0)}</b></div>
+        <div><span>損益</span><b class="${cls(x.pnl)}">${yen(x.pnl, true)}</b></div>
+        <div><span>うち値幅</span><b>${yen(x.price_pnl, true)}</b></div>
+        <div><span>うちスワップ</span><b>${yen(x.swap, true)}</b></div>
+        <div><span>平均R</span><b>${x.avg_r == null ? "—" : sh(x.avg_r)}</b></div></div>`;
+    }).join("");
+
+    // heatmap filters
+    const ax = R.grid.axes;
+    $("#rs-lb").innerHTML = `<span class="lbl">ブレイク期間</span>` + ax.lookback.map((x) => `<button data-lb="${x}" class="${x === rs.lb ? "on" : ""}">${lbName(x)}</button>`).join("");
+    $("#rs-side").innerHTML = `<span class="lbl">方向</span>` + ax.side.map((x) => `<button data-side="${x}" class="${x === rs.side ? "on" : ""}">${sideName(x)}</button>`).join("");
+    $("#rs-lb").querySelectorAll("button").forEach((el) => el.addEventListener("click", () => { rs.lb = +el.dataset.lb; rs.sel = null; renderResearch(); }));
+    $("#rs-side").querySelectorAll("button").forEach((el) => el.addEventListener("click", () => { rs.side = el.dataset.side; rs.sel = null; renderResearch(); }));
+
+    // heatmap
+    const rows = R.grid.rows;
+    const isCur = (x) => x.sma === b.sma_period && x.atr_mult === b.atr_mult && x.lookback === b.breakout_lookback && x.side === (b.allow_short ? "both" : "long");
+    const heat = $("#rs-heat");
+    heat.style.gridTemplateColumns = `52px repeat(${ax.atr_mult.length}, 1fr)`;
+    let h = `<div class="h"></div>` + ax.atr_mult.map((m) => `<div class="h">×${m}</div>`).join("");
+    for (const sma of ax.sma) {
+      h += `<div class="h row">SMA${sma}</div>`;
+      for (const m of ax.atr_mult) {
+        const x = rows.find((q) => q.sma === sma && q.atr_mult === m && q.lookback === rs.lb && q.side === rs.side);
+        const i = rows.indexOf(x);
+        h += `<button data-i="${i}" class="${isCur(x) ? "cur" : ""} ${rs.sel === i ? "sel" : ""}" style="background:${diverge(x.sharpe)}" aria-label="${comboName(x)} シャープ ${sh(x.sharpe)}">${sh(x.sharpe)}</button>`;
+      }
+    }
+    heat.innerHTML = h;
+    heat.querySelectorAll("button").forEach((el) => el.addEventListener("click", () => { rs.sel = +el.dataset.i; renderResearch(); }));
+    const selRow = rs.sel != null ? rows[rs.sel] : rows.find(isCur);
+    $("#rs-cell").innerHTML = selRow ? comboDetail(selRow) + (isCur(selRow) ? "（現行ルール）" : "") : "セルをタップすると詳細を表示（白枠＝現行ルール）";
+
+    // robustness
+    $("#rs-split").textContent = `${ymd(R.period.start)}〜${ymd(R.period.split)} / ${ymd(R.period.split)}〜`;
+    $("#rs-robust").innerHTML = [
+      kpi("シャープ>0 の割合", pct(S.pct_sharpe_pos, false, 0), "", `${S.n}通り・中央値 ${sh(S.median_sharpe)}`),
+      kpi("前半・後半とも>0", pct(S.pct_both_halves_pos, false, 0)),
+      kpi("順位相関（前半↔後半）", sh(rc), "", "1に近いほど再現性あり"),
+      kpi("現行ルールの順位", S.current_rank ? `${S.current_rank}位` : "—", "", `${S.n}通り中`),
+    ].join("");
+    renderScatter(rows, isCur);
+  }
+
+  function renderScatter(rows, isCur) {
+    const W = 340, H = 300, L = 34, Rr = 10, T = 10, B = 34;
+    const pts = rows.filter((x) => x.sharpe_h1 != null && x.sharpe_h2 != null);
+    const vals = pts.flatMap((x) => [x.sharpe_h1, x.sharpe_h2]);
+    const lo = Math.floor(Math.min(-0.5, ...vals) * 2) / 2, hi = Math.ceil(Math.max(0.5, ...vals) * 2) / 2;
+    const X = (v) => L + ((v - lo) / (hi - lo)) * (W - L - Rr);
+    const Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    let g = "";
+    for (let t = lo; t <= hi + 1e-9; t += 0.5) {
+      g += `<line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${H - B}" stroke="rgba(148,163,184,${t === 0 ? 0.35 : 0.08})" ${t === 0 ? 'stroke-dasharray="3 3"' : ""}/>`;
+      g += `<line x1="${L}" x2="${W - Rr}" y1="${Y(t)}" y2="${Y(t)}" stroke="rgba(148,163,184,${t === 0 ? 0.35 : 0.08})" ${t === 0 ? 'stroke-dasharray="3 3"' : ""}/>`;
+      g += `<text x="${X(t)}" y="${H - B + 14}" text-anchor="middle">${t.toFixed(1)}</text><text x="${L - 6}" y="${Y(t) + 3}" text-anchor="end">${t.toFixed(1)}</text>`;
+    }
+    g += `<line x1="${X(lo)}" y1="${Y(lo)}" x2="${X(hi)}" y2="${Y(hi)}" stroke="rgba(148,163,184,0.25)"/>`;
+    g += `<text x="${(L + W - Rr) / 2}" y="${H - 4}" text-anchor="middle">前半のシャープ →</text>`;
+    g += `<text transform="translate(10 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">後半のシャープ →</text>`;
+    const cur = pts.find(isCur);
+    g += pts.map((x) => `<circle cx="${X(x.sharpe_h1).toFixed(1)}" cy="${Y(x.sharpe_h2).toFixed(1)}" r="4.5" fill="${SER[x.side]}" fill-opacity="0.85" stroke="#121826" stroke-width="1.5"/>`).join("");
+    if (cur) g += `<circle cx="${X(cur.sharpe_h1)}" cy="${Y(cur.sharpe_h2)}" r="8" fill="none" stroke="#f1f5f9" stroke-width="2"/>`;
+    g += `<circle id="sc-hl" r="8" fill="none" stroke="#60a5fa" stroke-width="2" visibility="hidden"/>`;
+    const el = $("#rs-scatter");
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="前半と後半のシャープの散布図">${g}</svg>`;
+    const svg = el.querySelector("svg");
+    svg.addEventListener("pointerdown", (ev) => {
+      const box = svg.getBoundingClientRect();
+      const sx = ((ev.clientX - box.left) / box.width) * W, sy = ((ev.clientY - box.top) / box.height) * H;
+      let best = null, bd = 18 * 18;
+      for (const x of pts) {
+        const d = (X(x.sharpe_h1) - sx) ** 2 + (Y(x.sharpe_h2) - sy) ** 2;
+        if (d < bd) { bd = d; best = x; }
+      }
+      const hl = svg.querySelector("#sc-hl");
+      if (!best) { hl.setAttribute("visibility", "hidden"); return; }
+      hl.setAttribute("cx", X(best.sharpe_h1)); hl.setAttribute("cy", Y(best.sharpe_h2)); hl.setAttribute("visibility", "visible");
+      $("#rs-pt").innerHTML = comboDetail(best) + (isCur(best) ? "（現行ルール）" : "");
+    });
   }
 
   async function load(first = false) {
@@ -275,6 +438,7 @@
     candle.setData(D.candles);
     smaSeries.setData(D.sma);
     renderRules();
+    if (!first && mode === "research") await loadResearch();
     render();
   }
 
@@ -284,6 +448,7 @@
       mode = b.dataset.mode;
       try { localStorage.setItem("fxp.mode", mode); } catch (_) {}
       tradeLimit = 30;
+      window.scrollTo(0, 0);
       if (D) render();
     }));
   document.querySelectorAll("#ranges button").forEach((b) => b.addEventListener("click", () => D && setRange(+b.dataset.r)));

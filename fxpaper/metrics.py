@@ -1,8 +1,26 @@
 from __future__ import annotations
 
 import math
+from datetime import date
 
 import numpy as np
+
+
+def curve_stats(eq, dates: list[str], initial: float) -> dict:
+    """Drawdown, annualised Sharpe and CAGR from a daily equity curve."""
+    eq = np.asarray(eq, dtype=float)
+    series = np.concatenate([[initial], eq])
+    peak = np.maximum.accumulate(series)
+    rets = np.diff(series) / series[:-1]
+    days = max((date.fromisoformat(dates[-1]) - date.fromisoformat(dates[0])).days, 1)
+    years = days / 365.25
+    ppy = len(eq) / years if years > 0.25 else 260.0
+    sd = rets.std(ddof=1) if len(rets) > 1 else 0.0
+    return {
+        "max_dd": float(((series - peak) / peak).min()),
+        "sharpe": float(rets.mean() / sd * math.sqrt(ppy)) if sd > 0 else None,
+        "cagr": float((eq[-1] / initial) ** (1 / years) - 1) if years >= 1 and eq[-1] > 0 else None,
+    }
 
 
 def stats(state: dict, initial_capital: float, bench: tuple[float, float] | None = None) -> dict:
@@ -19,14 +37,7 @@ def stats(state: dict, initial_capital: float, bench: tuple[float, float] | None
     out["return"] = out["equity"] / initial_capital - 1.0
 
     if len(eq) > 1:
-        series = np.concatenate([[initial_capital], eq])
-        peak = np.maximum.accumulate(series)
-        out["max_dd"] = float(((series - peak) / peak).min())
-        rets = np.diff(series) / series[:-1]
-        sd = rets.std(ddof=1)
-        out["sharpe"] = float(rets.mean() / sd * math.sqrt(252)) if sd > 0 else None
-        years = len(eq) / 252.0
-        out["cagr"] = float((eq[-1] / initial_capital) ** (1 / years) - 1) if years >= 1 and eq[-1] > 0 else None
+        out.update(curve_stats(eq, [e["time"] for e in state["equity"]], initial_capital))
     else:
         out.update(max_dd=0.0, sharpe=None, cagr=None)
 
@@ -40,8 +51,16 @@ def stats(state: dict, initial_capital: float, bench: tuple[float, float] | None
         out["avg_bars"] = float(np.mean([t["bars"] for t in trades]))
         out["best"] = float(pnl.max())
         out["worst"] = float(pnl.min())
+        for side in ("long", "short"):
+            tt = [t for t in trades if t["dir"] == side]
+            out[f"{side}_n"] = len(tt)
+            out[f"{side}_pnl"] = float(sum(t["pnl"] for t in tt))
+            out[f"{side}_win_rate"] = float(np.mean([t["pnl"] > 0 for t in tt])) if tt else None
     else:
         out.update(win_rate=None, profit_factor=None, avg_r=None, expectancy=None, avg_bars=None, best=None, worst=None)
+
+    pos = state.get("position")
+    out["swap"] = float(sum(t.get("swap", 0.0) for t in trades) + (pos.get("swap", 0.0) if pos else 0.0))
 
     if bench:
         first, last = bench

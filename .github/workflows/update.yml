@@ -16,6 +16,7 @@ on:
       - "site/**"
       - "run.py"
       - "config.json"
+      - "rates/**"
       - "requirements.txt"
       - "tests/**"
       - ".github/workflows/update.yml"

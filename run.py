@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fxpaper import data as D
+from fxpaper import rates as RT
 from fxpaper import report
 from fxpaper.strategy import Params, new_state, prepare, run
 
@@ -43,6 +44,7 @@ def main() -> int:
     ap.add_argument("--out", default=str(ROOT / "site" / "data" / "dashboard.json"))
     ap.add_argument("--csv", help="offline OHLC csv (Date,Open,High,Low,Close)")
     ap.add_argument("--now", help="override current time (ISO8601, for testing)")
+    ap.add_argument("--usd-rate", type=float, help="offline: constant USD rate (decimal) instead of ^IRX")
     ap.add_argument("--no-quote", action="store_true")
     ap.add_argument("--reset-paper", action="store_true")
     a = ap.parse_args()
@@ -57,7 +59,11 @@ def main() -> int:
     if len(df_all) < p.sma_period + 50:
         print(f"not enough data: {len(df_all)} bars", file=sys.stderr)
         return 1
+    usd = a.usd_rate if a.usd_rate is not None else (0.03 if a.csv else RT.fetch_usd_rate(cfg["data_start"]))
+    df_all = RT.attach_carry(df_all, usd)
     df = prepare(df_all, p)
+    last = df.iloc[-1]
+    print(f"[run] carry {last['date']}: usd {last['usd']:.4f} - jpy {last['jpy']:.4f} = {last['carry']:.4f}")
     print(f"[run] {len(df)} complete bars {df['date'].iloc[0]} .. {df['date'].iloc[-1]} (tz={tz}); forming={forming and forming['date']}")
 
     # ---- paper state

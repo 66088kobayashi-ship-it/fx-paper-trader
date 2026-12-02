@@ -21,6 +21,7 @@ def _trade(t: dict) -> dict:
         "pnl": _r(t["pnl"], 0),
         "pips": _r(t["pips"], 1),
         "r": _r(t["r"], 2),
+        "swap": _r(t.get("swap", 0.0), 0),
     }
 
 
@@ -37,6 +38,7 @@ def _position(pos: dict | None, mark: float | None, mark_time: str | None, p: Pa
         "stop": _r(pos["stop"]),
         "risk_jpy": _r(pos["risk_jpy"], 0),
         "bars": pos["bars"],
+        "swap": _r(pos.get("swap", 0.0), 0),
     }
     if mark is not None:
         u = unrealized(pos, mark, p)
@@ -44,7 +46,7 @@ def _position(pos: dict | None, mark: float | None, mark_time: str | None, p: Pa
             mark=_r(mark),
             mark_time=mark_time,
             unrealized=_r(u, 0),
-            r_now=_r(u / pos["risk_jpy"], 2) if pos["risk_jpy"] else None,
+            r_now=_r((u + pos.get("swap", 0.0)) / pos["risk_jpy"], 2) if pos["risk_jpy"] else None,
             stop_distance_pips=_r(pos["dir"] * (mark - pos["stop"]) / p.pip, 1),
             stop_breached=bool((mark <= pos["stop"]) if pos["dir"] == 1 else (mark >= pos["stop"])),
         )
@@ -79,10 +81,10 @@ def section(
     pos = _position(state["position"], mark, mark_time, p)
     if pos and "unrealized" in pos:
         live_eq = state["cash"] + pos["unrealized"]
-    for k in ("return", "max_dd", "sharpe", "cagr", "win_rate", "profit_factor", "avg_r", "exposure", "bench_return", "avg_bars"):
+    for k in ("return", "max_dd", "sharpe", "cagr", "win_rate", "profit_factor", "avg_r", "exposure", "bench_return", "avg_bars", "long_win_rate", "short_win_rate"):
         if k in st:
             st[k] = _r(st[k], 4)
-    for k in ("equity", "pnl", "expectancy", "best", "worst"):
+    for k in ("equity", "pnl", "expectancy", "best", "worst", "swap", "long_pnl", "short_pnl"):
         if k in st:
             st[k] = _r(st[k], 0)
     st["live_equity"] = _r(live_eq, 0)
@@ -157,6 +159,9 @@ def build(
         "close": _r(last["close"]),
         "sma": _r(last["sma"]) if pd.notna(last["sma"]) else None,
         "atr": _r(last["atr"]) if pd.notna(last["atr"]) else None,
+        "usd_rate": _r(last.get("usd"), 4) if "usd" in df.columns else None,
+        "jpy_rate": _r(last.get("jpy"), 4) if "jpy" in df.columns else None,
+        "carry": _r(last.get("carry"), 4) if "carry" in df.columns else None,
         "hh": _r(last["hh"]) if L > 0 and pd.notna(last["hh"]) else None,
         "ll": _r(last["ll"]) if L > 0 and pd.notna(last["ll"]) else None,
     }

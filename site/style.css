@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 :root {
   --bg: #0b0f17;
   --panel: #121826;
@@ -40,7 +41,7 @@ body {
 .down { color: var(--down); }
 .stale { margin-top: 8px; font-size: 12px; color: #fbbf24; background: rgba(251, 191, 36, 0.1); border-radius: 8px; padding: 6px 10px; }
 
-.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 10px; background: var(--panel); padding: 3px; border-radius: 10px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; margin-top: 10px; background: var(--panel); padding: 3px; border-radius: 10px; }
 .seg button { appearance: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; font-size: 13px; padding: 7px 0; border-radius: 8px; }
 .seg button.on { background: var(--panel-2); color: var(--text); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset; }
 
@@ -111,3 +112,49 @@ h2 small { font-weight: 500; margin-left: 6px; }
 
 footer { color: var(--muted); font-size: 11px; text-align: center; padding: 8px 18px 28px; line-height: 1.6; }
 footer a { color: var(--muted); }
+
+/* research */
+:root {
+  --div-pos: #338ced;
+  --div-neg: #eb6263;
+  --div-mid: #383838;
+  --s1: #338ced;
+  --s2: #e76624;
+}
+.verdict p { margin: 0 0 8px; font-size: 13.5px; line-height: 1.7; }
+.verdict p:last-child { margin-bottom: 0; }
+.verdict b { font-weight: 700; }
+.variants .v { padding: 10px 0; border-top: 1px solid var(--line); }
+.variants .v:first-child { border-top: 0; padding-top: 0; }
+.variants .v.cur .lab::after { content: "現行"; font-size: 10.5px; color: var(--accent); background: rgba(96,165,250,.12); border-radius: 5px; padding: 1px 5px; margin-left: 6px; }
+.variants .lab { font-size: 12.5px; font-weight: 600; margin-bottom: 6px; }
+.variants .m { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.variants .m div span { display: block; font-size: 10.5px; color: var(--muted); }
+.variants .m div b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sides .col { background: var(--panel-2); border-radius: 10px; padding: 10px 12px; }
+.sides .col h3 { margin: 0 0 6px; font-size: 13px; }
+.sides .col div { display: flex; justify-content: space-between; font-size: 12px; padding: 3px 0; }
+.sides .col div span { color: var(--muted); }
+.sides .col div b { font-variant-numeric: tabular-nums; font-weight: 600; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; align-items: center; }
+.chips .lbl { font-size: 11.5px; color: var(--muted); margin-right: 2px; }
+.chips button { appearance: none; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
+.chips button.on { background: var(--panel-2); color: var(--text); border-color: rgba(148,163,184,.35); }
+.heat { display: grid; gap: 2px; margin-top: 6px; }
+.heat .h { font-size: 11px; color: var(--muted); display: flex; align-items: center; justify-content: center; padding: 4px 0; }
+.heat .h.row { justify-content: flex-start; }
+.heat button { appearance: none; border: 0; border-radius: 4px; font: inherit; font-size: 12.5px; font-weight: 700; color: #f1f5f9; padding: 12px 0; font-variant-numeric: tabular-nums; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+.heat button.cur { outline: 2px solid #f1f5f9; outline-offset: -2px; }
+.heat button.sel { box-shadow: 0 0 0 2px var(--accent) inset; }
+.scale { display: flex; align-items: center; gap: 8px; font-size: 10.5px; color: var(--muted); margin-top: 8px; }
+.scale i { flex: 1; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--div-neg), var(--div-mid), var(--div-pos)); }
+.small-kpis { grid-template-columns: repeat(2, 1fr) !important; margin-bottom: 10px; }
+.small-kpis .kpi { background: var(--panel-2); border: 0; }
+.scatter-legend { margin: 4px 0 6px; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.dot.both { background: var(--s1); }
+.dot.long { background: var(--s2); }
+.dot.cur { background: transparent; border: 2px solid #f1f5f9; width: 11px; height: 11px; }
+.scatter svg { width: 100%; height: auto; display: block; touch-action: manipulation; }
+.scatter text { fill: var(--muted); font-size: 10px; }

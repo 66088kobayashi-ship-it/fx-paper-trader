@@ -19,6 +19,13 @@ Rules:
                lot_size, capped by max_leverage.
   If breakout_lookback == 0, entry fires on the trend alone, and after an exit
   the same direction is blocked until the trend flips (prevents churn).
+
+Swap (rollover):
+  A position held from one bar to the next accrues
+      units * prev_close * (dir * carry - swap_markup) * calendar_days / 365
+  where carry = USD short rate - JPY policy rate (annual, decimal) at the
+  previous bar. Longs earn the differential minus the markup; shorts pay it
+  plus the markup. Swap is booked to cash daily and included in trade P&L.
 """
 from __future__ import annotations
 
@@ -26,6 +33,7 @@ import hashlib
 import json
 import math
 from dataclasses import asdict, dataclass
+from datetime import date as _date
 
 import pandas as pd
 
@@ -50,6 +58,8 @@ class Params:
     pip: float = 0.01
     spread_pips: float = 0.3
     stop_slippage_pips: float = 0.2
+    swap: bool = True
+    swap_markup: float = 0.005  # broker haircut on the rate differential, per side (annual)
 
     @classmethod
     def from_config(cls, cfg: dict) -> "Params":
@@ -93,6 +103,8 @@ def new_state(p: Params, start: str | None = None) -> dict:
         "trades": [],
         "equity": [],
         "stops": [],
+        "last_close": None,
+        "last_carry": None,
     }
 
 
@@ -123,6 +135,7 @@ def _open(s: dict, p: Params, direction: int, fill: float, date: str, atr_sig: f
         "extreme": fill,
         "risk_jpy": units * stop_dist,
         "bars": 0,
+        "swap": 0.0,
     }
     s["next_id"] += 1
 
@@ -130,8 +143,10 @@ def _open(s: dict, p: Params, direction: int, fill: float, date: str, atr_sig: f
 def _close(s: dict, p: Params, fill: float, date: str, reason: str) -> None:
     pos = s["position"]
     d = pos["dir"]
-    pnl = d * pos["units"] * (fill - pos["entry_price"])
-    s["cash"] += pnl
+    price_pnl = d * pos["units"] * (fill - pos["entry_price"])
+    swap = pos.get("swap", 0.0)
+    pnl = price_pnl + swap
+    s["cash"] += price_pnl  # swap was already booked daily
     s["trades"].append(
         {
             "id": pos["id"],
@@ -144,6 +159,7 @@ def _close(s: dict, p: Params, fill: float, date: str, reason: str) -> None:
             "reason": reason,
             "pnl": pnl,
             "pips": d * (fill - pos["entry_price"]) / p.pip,
+            "swap": swap,
             "r": pnl / pos["risk_jpy"] if pos["risk_jpy"] else 0.0,
             "bars": pos["bars"] + 1,
         }
@@ -160,6 +176,14 @@ def process_bar(s: dict, b: dict, p: Params) -> None:
 
     half = p.spread_pips * p.pip / 2.0
     slip = p.stop_slippage_pips * p.pip
+
+    # 0) overnight swap on a position carried from the previous bar
+    pos = s["position"]
+    if pos and p.swap and s["last_bar"] and _ok(s.get("last_carry")) and s.get("last_close"):
+        days = (date_ord(date) - date_ord(s["last_bar"]))
+        amt = pos["units"] * s["last_close"] * (pos["dir"] * s["last_carry"] - p.swap_markup) * days / 365.0
+        pos["swap"] = pos.get("swap", 0.0) + amt
+        s["cash"] += amt
 
     # 1) fill orders queued at the previous close
     pend, s["pending"] = s["pending"], None
@@ -224,10 +248,18 @@ def process_bar(s: dict, b: dict, p: Params) -> None:
     s["equity"].append({"time": date, "value": s["cash"] + unreal})
     s["bars"] += 1
     s["last_bar"] = date
+    s["last_close"] = b["close"]
+    s["last_carry"] = b.get("carry", 0.0)
+
+
+def date_ord(d: str) -> int:
+    return _date.fromisoformat(d).toordinal()
 
 
 def bars_from(df: pd.DataFrame) -> list[dict]:
     cols = ["date", "open", "high", "low", "close", "sma", "atr", "hh", "ll"]
+    if "carry" in df.columns:
+        cols.append("carry")
     return df[cols].to_dict("records")
 
 

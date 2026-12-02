@@ -18,7 +18,8 @@ def synthetic(n=2500, seed=1):
     open_ = np.concatenate([[close[0]], close[:-1]]) * np.exp(rng.normal(0, 0.001, n))
     high = np.maximum(open_, close) * (1 + np.abs(rng.normal(0, 0.003, n)))
     low = np.minimum(open_, close) * (1 - np.abs(rng.normal(0, 0.003, n)))
-    return pd.DataFrame({"date": dates, "open": open_, "high": high, "low": low, "close": close})
+    carry = np.clip(0.02 + np.cumsum(rng.normal(0, 0.0005, n)), -0.01, 0.06)
+    return pd.DataFrame({"date": dates, "open": open_, "high": high, "low": low, "close": close, "carry": carry})
 
 
 @pytest.fixture(params=[20, 0], ids=["breakout20", "trend_only"])
@@ -122,3 +123,43 @@ def test_split_complete_uses_exchange_date():
 def test_params_reject_unknown_keys():
     with pytest.raises(ValueError):
         Params.from_config({"strategy": {"sma_perod": 100}})
+
+
+def _hold(direction, carry, days_gap=1, markup=0.005):
+    p = Params(spread_pips=0.0, stop_slippage_pips=0.0, swap_markup=markup)
+    s = new_state(p)
+    nan = math.nan
+    s["position"] = {"id": 1, "dir": direction, "units": 10000, "signal_date": "x", "entry_date": "2026-01-01",
+                     "entry_price": 150.0, "init_stop": 150 - direction * 10, "stop": 150 - direction * 10,
+                     "extreme": 150.0, "risk_jpy": 1e5, "bars": 1, "swap": 0.0}
+    s["last_bar"], s["last_close"], s["last_carry"] = "2026-01-02", 150.0, carry
+    nxt = (pd.Timestamp("2026-01-02") + pd.Timedelta(days=days_gap)).strftime("%Y-%m-%d")
+    process_bar(s, {"date": nxt, "open": 150, "high": 150, "low": 150, "close": 150,
+                    "sma": nan, "atr": nan, "hh": nan, "ll": nan, "carry": carry}, p)
+    return s
+
+
+def test_swap_long_earns_short_pays():
+    long_ = _hold(1, 0.04)
+    assert long_["position"]["swap"] == pytest.approx(10000 * 150 * 0.035 / 365)
+    short = _hold(-1, 0.04)
+    assert short["position"]["swap"] == pytest.approx(-10000 * 150 * 0.045 / 365)
+    assert long_["cash"] - 1_000_000 == pytest.approx(long_["position"]["swap"])
+
+
+def test_swap_weekend_accrues_three_days():
+    fri_to_mon = _hold(1, 0.04, days_gap=3)
+    one = _hold(1, 0.04, days_gap=1)
+    assert fri_to_mon["position"]["swap"] == pytest.approx(3 * one["position"]["swap"])
+
+
+def test_swap_included_in_trade_pnl():
+    p = Params()
+    s = run(prepare(synthetic(), p), p)
+    assert any(abs(t["swap"]) > 0 for t in s["trades"])
+    q = Params(swap=False)
+    s2 = run(prepare(synthetic(), q), q)
+    assert all(t["swap"] == 0 for t in s2["trades"])
+    # equity reconciles: cash == initial + sum of closed trade pnl (+ open position swap)
+    open_swap = s["position"]["swap"] if s["position"] else 0.0
+    assert s["cash"] == pytest.approx(p.initial_capital + sum(t["pnl"] for t in s["trades"]) + open_swap)
