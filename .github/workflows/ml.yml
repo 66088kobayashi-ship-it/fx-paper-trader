@@ -1,0 +1,63 @@
+name: ml
+
+# fx_meta_v1 (PREREGISTRATION.md): run "check" first (candidate counts only),
+# commit the final pre-registration, then "run" once for the test.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check = data and candidate counts only / run = the pre-registered test"
+        type: choice
+        options: [check, run]
+        default: check
+
+concurrency:
+  group: fx-ml
+  cancel-in-progress: false
+
+jobs:
+  ml:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # research_ml.py records the pre-registration commit
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements-ml.txt
+
+      - run: python -m pytest -q tests/test_meta.py
+
+      - run: python -u research_ml.py ${{ inputs.mode == 'check' && '--check' || '' }}
+
+      - name: Commit result
+        if: inputs.mode == 'run'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/research/ml.json
+          if git diff --cached --quiet; then
+            echo "unchanged"
+          else
+            git commit -m "ml: fx_meta_v1 result [skip ci]"
+            for i in 1 2 3 4 5; do
+              git pull --rebase --autostash && git push && break
+              sleep $((i * 5))
+            done
+          fi
+
+      - name: Alert on failure
+        if: failure()
+        uses: ./.github/actions/alert
+        with:
+          title: "⚠ ${{ github.workflow }} が失敗"
+          body: "ワークフロー ${{ github.workflow }} が失敗しました。結果は記録していません。原因はログを確認してください。"
