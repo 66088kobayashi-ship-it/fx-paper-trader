@@ -15,7 +15,7 @@ on:
       - ".github/workflows/research.yml"
 
 concurrency:
-  group: fx-paper
+  group: fx-research
   cancel-in-progress: false
 
 jobs:
@@ -50,8 +50,10 @@ jobs:
             echo "unchanged"
           else
             git commit -m "research: $(jq -r .period.end site/research/research.json) [skip ci]"
-            git pull --rebase --autostash
-            git push
+            for i in 1 2 3 4 5; do
+              git pull --rebase --autostash && git push && break
+              sleep $((i * 5))
+            done
           fi
 
       - name: Redeploy dashboard
