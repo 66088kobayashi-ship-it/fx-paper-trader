@@ -79,8 +79,10 @@ def main() -> int:
     tw = TS.weights_path(px, rf_d, "A")
     known = {x["date"] for x in st["signals"]}
     last_row = px.index[-1]
+    ny_month = now.astimezone(ZoneInfo("America/New_York")).strftime("%Y-%m")
     for d, w in tw.iterrows():
-        if d < FIRST_SIGNAL or d in known or d >= last_row:
+        month_over = d < last_row or d[:7] < ny_month
+        if d < FIRST_SIGNAL or d in known or not month_over:
             continue
         st["signals"].append({"date": d, "weights": {k: round(float(v), 6) for k, v in w.items() if abs(v) > 1e-9}})
         print(f"[etf-paper] recorded A signal {d}")

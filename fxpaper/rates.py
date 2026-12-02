@@ -14,6 +14,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+def _end() -> str:
+    """yfinance treats `end` as exclusive; ask for two days ahead so today's bar is never cut off."""
+    from datetime import datetime, timedelta, timezone
+
+    return (datetime.now(timezone.utc) + timedelta(days=2)).strftime("%Y-%m-%d")
+
+
 BOJ_CSV = Path(__file__).resolve().parent.parent / "rates" / "boj_policy_rate.csv"
 
 
@@ -37,7 +44,7 @@ def fetch_usd_rate(start: str, retries: int = 4) -> pd.DataFrame:
     last = None
     for i in range(retries):
         try:
-            raw = yf.Ticker("^IRX").history(start=start, interval="1d", auto_adjust=False, actions=False)
+            raw = yf.Ticker("^IRX").history(start=start, end=_end(), interval="1d", auto_adjust=False, actions=False)
             raw = raw.dropna(subset=["Close"])
             if raw.empty:
                 raise RuntimeError("empty ^IRX data")

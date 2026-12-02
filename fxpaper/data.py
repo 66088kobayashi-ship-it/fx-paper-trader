@@ -8,6 +8,13 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
+def _end() -> str:
+    """yfinance treats `end` as exclusive; ask for two days ahead so today's bar is never cut off."""
+    from datetime import datetime, timedelta, timezone
+
+    return (datetime.now(timezone.utc) + timedelta(days=2)).strftime("%Y-%m-%d")
+
+
 # Yahoo FX daily bars are stamped in exchange time (Europe/London for "=X").
 DEFAULT_TZ = "Europe/London"
 MAX_RANGE = 0.10  # bars with (high/low - 1) above this are treated as bad ticks
@@ -54,7 +61,7 @@ def fetch_daily(symbol: str, start: str, retries: int = 4) -> tuple[pd.DataFrame
     last = None
     for i in range(retries):
         try:
-            raw = yf.Ticker(symbol).history(start=start, interval="1d", auto_adjust=False, actions=False)
+            raw = yf.Ticker(symbol).history(start=start, end=_end(), interval="1d", auto_adjust=False, actions=False)
             return _normalize(raw)
         except Exception as e:  # network / rate limit
             last = e

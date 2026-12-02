@@ -10,6 +10,13 @@ import time
 import numpy as np
 import pandas as pd
 
+def _end() -> str:
+    """yfinance treats `end` as exclusive; ask for two days ahead so today's bar is never cut off."""
+    from datetime import datetime, timedelta, timezone
+
+    return (datetime.now(timezone.utc) + timedelta(days=2)).strftime("%Y-%m-%d")
+
+
 UNIVERSE = {
     "SPY": "株式", "IWM": "株式", "EFA": "株式", "EEM": "株式", "EWJ": "株式",
     "TLT": "債券", "IEF": "債券", "LQD": "債券", "TIP": "債券", "EMB": "債券",
@@ -39,7 +46,7 @@ def fetch_prices(symbols: list[str], start: str = "2003-01-01", retries: int = 3
         last = None
         for i in range(retries):
             try:
-                h = yf.Ticker(sym).history(start=start, interval="1d", auto_adjust=True, actions=False)
+                h = yf.Ticker(sym).history(start=start, end=_end(), interval="1d", auto_adjust=True, actions=False)
                 h = h.dropna(subset=["Close"])
                 if h.empty:
                     raise RuntimeError("empty")
