@@ -310,8 +310,6 @@
     }
     const v = Object.fromEntries(R.variants.map((x) => [x.key, x]));
     const b = R.base, S = R.summary, sd = R.sides;
-    rs.lb = rs.lb ?? b.breakout_lookback;
-    rs.side = rs.side ?? (b.allow_short ? "both" : "long");
     $("#rs-period").textContent = `${ymd(R.period.start)}〜${ymd(R.period.end)}・${jst(R.generated_at)} 計算`;
 
     // verdict
@@ -336,6 +334,19 @@
         : weak ? "分散しても<b>タイミングの優位性は確認できない</b>。"
         : "分散で一定の改善はあるが、優位性は弱い。";
       lines.push(`${P.pairs.length}ペアのポートフォリオ（スワップ除く）では、現行ルールのシャープ <b>${sh(c.sharpe)}</b>（前半 ${sh(c.sharpe_h1)} / 後半 ${sh(c.sharpe_h2)}）。プラスのペアは ${posPairs}/${P.pairs.length}、パラメータ${ps.n}通りの中央値 ${sh(ps.median_sharpe)}、順位相関 ${sh(ps.rank_corr_halves)}。${pv}`);
+    }
+    const Cy = R.carry;
+    if (Cy) {
+      const c = Cy.current, sm = Cy.summary;
+      const y08 = (Cy.yearly.find((y) => y.year === 2008) || {}).ret;
+      const robust = (c.sharpe ?? 0) >= 0.4 && (c.sharpe_h1 ?? 0) > 0.2 && (c.sharpe_h2 ?? 0) > 0.2 && (sm.rank_corr_halves ?? 0) >= 0.3;
+      const ok = (c.sharpe ?? 0) > 0.2 && (c.sharpe_h1 ?? 0) > 0 && (c.sharpe_h2 ?? 0) > 0;
+      const cv = robust ? "前半・後半とも機能し、設定を変えても崩れにくい。<b>ここまでで初めて優位性の候補と言える結果</b>。"
+        : ok ? "プラスではあるが、強さ・再現性ともに確信できる水準ではない。"
+        : "<b>キャリーでも安定した優位性は確認できない</b>。";
+      lines.push(`キャリー（基本形、${ymd(Cy.period.start)}〜）はシャープ <b>${sh(c.sharpe)}</b>（前半 ${sh(c.sharpe_h1)} / 後半 ${sh(c.sharpe_h2)}）、年率 ${pct(c.cagr, true, 1)}、最大DD ${pct(c.max_dd, false, 0)}${y08 != null ? `、2008年 ${pct(y08, true, 0)}` : ""}。金利収入 ${pct(Cy.decomp.carry, true, 0)} に対し為替損益 ${pct(Cy.decomp.spot, true, 0)}。設定${sm.n}通りの中央値 ${sh(sm.median_sharpe)}、順位相関 ${sh(sm.rank_corr_halves)}。${cv}`);
+    } else if (R.carry_error) {
+      lines.push(`キャリーの検証は金利データの取得に失敗しました（${esc(R.carry_error.slice(0, 80))}）。`);
     }
     $("#rs-verdict").innerHTML = lines.map((x) => `<p>${x}</p>`).join("");
 
@@ -365,49 +376,123 @@
 
     renderPortfolio();
 
-    // heatmap filters
-    const PF = rs.target === "pf" && R.portfolio;
-    const G = PF ? R.portfolio : { grid: R.grid, summary: R.summary };
-    if (PF) rs.side = "both";
-    $("#rs-target").innerHTML = `<span class="lbl">対象</span>` + [["usdjpy", "USD/JPY"], ["pf", `${R.portfolio ? R.portfolio.pairs.length : 8}ペア`]]
-      .filter(([k]) => k === "usdjpy" || R.portfolio)
-      .map(([k, t]) => `<button data-t="${k}" class="${rs.target === k ? "on" : ""}">${t}</button>`).join("");
-    $("#rs-target").querySelectorAll("button").forEach((el) => el.addEventListener("click", () => { rs.target = el.dataset.t; rs.sel = null; if (rs.target === "usdjpy") rs.side = b.allow_short ? "both" : "long"; renderResearch(); }));
-    const ax = G.grid.axes;
-    $("#rs-lb").innerHTML = `<span class="lbl">ブレイク期間</span>` + ax.lookback.map((x) => `<button data-lb="${x}" class="${x === rs.lb ? "on" : ""}">${lbName(x)}</button>`).join("");
-    $("#rs-side").innerHTML = `<span class="lbl">方向</span>` + ax.side.map((x) => `<button data-side="${x}" class="${x === rs.side ? "on" : ""}">${sideName(x)}</button>`).join("");
-    $("#rs-lb").querySelectorAll("button").forEach((el) => el.addEventListener("click", () => { rs.lb = +el.dataset.lb; rs.sel = null; renderResearch(); }));
-    $("#rs-side").querySelectorAll("button").forEach((el) => el.addEventListener("click", () => { rs.side = el.dataset.side; rs.sel = null; renderResearch(); }));
+    renderCarry();
 
-    // heatmap
+    // ---- parameter grid (target-aware)
+    const FREQ = { W: "毎週", M: "毎月", Q: "四半期" };
+    const momName = (v) => (v ? `${Math.round(v / 21)}か月` : "なし");
+    const modeName = (v) => (v === "neutral" ? "高金利買い・低金利売り" : "円で調達");
+    const carryName = (x) => `上位${x.k}・${FREQ[x.freq]}入替・モメンタム${momName(x.mom)}・${modeName(x.mode)}`;
+    const carryDetail = (x) =>
+      `<b>${carryName(x)}</b>：シャープ <b>${sh(x.sharpe)}</b>（前半 ${sh(x.sharpe_h1)} / 後半 ${sh(x.sharpe_h2)}）、年率 ${pct(x.cagr, true, 1)}、最大DD ${pct(x.max_dd, false, 1)}、最悪の月 ${pct(x.worst_month, true, 1)}、平均金利差 ${pct(x.avg_carry, true, 2)}`;
+    const curSide = b.allow_short ? "both" : "long";
+    const trendCur = (side) => (x) => x.sma === b.sma_period && x.atr_mult === b.atr_mult && x.lookback === b.breakout_lookback && x.side === side;
+    const trendAxes = { row: { key: "sma", fmt: (v) => `SMA${v}` }, col: { key: "atr_mult", fmt: (v) => `×${v}` }, axesLabel: "行 SMA × 列 ATR倍率" };
+    const TG = {
+      usdjpy: { label: "USD/JPY", data: { grid: R.grid, summary: R.summary, period: R.period }, ...trendAxes,
+        chips: [{ key: "lookback", label: "ブレイク期間", fmt: lbName }, { key: "side", label: "方向", fmt: sideName }],
+        isCur: trendCur(curSide), detail: comboDetail, curLabel: "現行ルール" },
+    };
+    if (R.portfolio) TG.pf = { label: `${R.portfolio.pairs.length}ペア`, data: { ...R.portfolio, period: R.period }, ...trendAxes,
+      chips: [{ key: "lookback", label: "ブレイク期間", fmt: lbName }], isCur: trendCur("both"), detail: comboDetail, curLabel: "現行ルール" };
+    if (R.carry) TG.carry = { label: "キャリー", data: R.carry, row: { key: "k", fmt: (v) => `上位${v}` }, col: { key: "freq", fmt: (v) => FREQ[v] },
+      axesLabel: "行 売買する通貨数 × 列 入れ替え頻度",
+      chips: [{ key: "mom", label: "モメンタム", fmt: momName }, { key: "mode", label: "方式", fmt: modeName }],
+      isCur: (x) => Object.entries(R.carry.base).every(([k, v]) => x[k] === v), detail: carryDetail, curLabel: "基本形" };
+    if (!TG[rs.target]) rs.target = "usdjpy";
+    const T = TG[rs.target];
+    const G = T.data;
+    const ax = G.grid.axes;
+    const fixed = rs.target === "pf" ? { side: "both" } : {};
+    rs.f = rs.f || {};
+    if (!rs.f[rs.target]) {
+      const cur = G.grid.rows.find(T.isCur) || G.grid.rows[0];
+      rs.f[rs.target] = Object.fromEntries(T.chips.map((c) => [c.key, cur[c.key]]));
+    }
+    const F = { ...rs.f[rs.target], ...fixed };
+
+    $("#rs-axes").textContent = T.axesLabel;
+    $("#rs-target").innerHTML = `<span class="lbl">対象</span>` + Object.entries(TG).map(([k, t]) => `<button data-t="${k}" class="${rs.target === k ? "on" : ""}">${t.label}</button>`).join("");
+    $("#rs-target").querySelectorAll("button").forEach((el) => el.addEventListener("click", () => { rs.target = el.dataset.t; rs.sel = null; renderResearch(); }));
+    const chipBoxes = [$("#rs-lb"), $("#rs-side")];
+    chipBoxes.forEach((box, ci) => {
+      const c = T.chips[ci];
+      if (!c) { box.innerHTML = ""; return; }
+      const vals = ax[c.key];
+      box.innerHTML = `<span class="lbl">${c.label}</span>` + vals.map((v, vi) => `<button data-vi="${vi}" class="${v === F[c.key] ? "on" : ""}">${c.fmt(v)}</button>`).join("");
+      box.querySelectorAll("button").forEach((el) => el.addEventListener("click", () => { rs.f[rs.target][c.key] = vals[+el.dataset.vi]; rs.sel = null; renderResearch(); }));
+    });
+
     const rows = G.grid.rows;
-    const isCur = (x) => x.sma === b.sma_period && x.atr_mult === b.atr_mult && x.lookback === b.breakout_lookback && x.side === (b.allow_short ? "both" : "long");
+    const isCur = T.isCur;
     const heat = $("#rs-heat");
-    heat.style.gridTemplateColumns = `52px repeat(${ax.atr_mult.length}, 1fr)`;
-    let h = `<div class="h"></div>` + ax.atr_mult.map((m) => `<div class="h">×${m}</div>`).join("");
-    for (const sma of ax.sma) {
-      h += `<div class="h row">SMA${sma}</div>`;
-      for (const m of ax.atr_mult) {
-        const x = rows.find((q) => q.sma === sma && q.atr_mult === m && q.lookback === rs.lb && q.side === rs.side);
+    const rvals = ax[T.row.key], cvals = ax[T.col.key];
+    heat.style.gridTemplateColumns = `56px repeat(${cvals.length}, 1fr)`;
+    let h = `<div class="h"></div>` + cvals.map((v) => `<div class="h">${T.col.fmt(v)}</div>`).join("");
+    for (const rv of rvals) {
+      h += `<div class="h row">${T.row.fmt(rv)}</div>`;
+      for (const cv of cvals) {
+        const x = rows.find((q) => q[T.row.key] === rv && q[T.col.key] === cv && Object.entries(F).every(([k, v]) => q[k] === v));
+        if (!x) { h += `<div></div>`; continue; }
         const i = rows.indexOf(x);
-        h += `<button data-i="${i}" class="${isCur(x) ? "cur" : ""} ${rs.sel === i ? "sel" : ""}" style="background:${diverge(x.sharpe)}" aria-label="${comboName(x)} シャープ ${sh(x.sharpe)}">${sh(x.sharpe)}</button>`;
+        h += `<button data-i="${i}" class="${isCur(x) ? "cur" : ""} ${rs.sel === i ? "sel" : ""}" style="background:${diverge(x.sharpe)}" aria-label="シャープ ${sh(x.sharpe)}">${sh(x.sharpe)}</button>`;
       }
     }
     heat.innerHTML = h;
     heat.querySelectorAll("button").forEach((el) => el.addEventListener("click", () => { rs.sel = +el.dataset.i; renderResearch(); }));
     const selRow = rs.sel != null ? rows[rs.sel] : rows.find(isCur);
-    $("#rs-cell").innerHTML = selRow ? comboDetail(selRow) + (isCur(selRow) ? "（現行ルール）" : "") : "セルをタップすると詳細を表示（白枠＝現行ルール）";
+    $("#rs-cell").innerHTML = selRow ? T.detail(selRow) + (isCur(selRow) ? `（${T.curLabel}）` : "") : `セルをタップすると詳細を表示（白枠＝${T.curLabel}）`;
 
     // robustness
-    $("#rs-split").textContent = `${PF ? "8ペア" : "USD/JPY"}・${ymd(R.period.start)}〜${ymd(R.period.split)} / ${ymd(R.period.split)}〜`;
+    $("#rs-split").textContent = `${T.label}・${ymd(G.period.start)}〜${ymd(G.period.split)} / ${ymd(G.period.split)}〜`;
     const SS = G.summary;
     $("#rs-robust").innerHTML = [
       kpi("シャープ>0 の割合", pct(SS.pct_sharpe_pos, false, 0), "", `${SS.n}通り・中央値 ${sh(SS.median_sharpe)}`),
       kpi("前半・後半とも>0", pct(SS.pct_both_halves_pos, false, 0)),
       kpi("順位相関（前半↔後半）", sh(SS.rank_corr_halves), "", "1に近いほど再現性あり"),
-      kpi("現行ルールの順位", SS.current_rank ? `${SS.current_rank}位` : "—", "", `${SS.n}通り中`),
+      kpi(`${T.curLabel}の順位`, SS.current_rank ? `${SS.current_rank}位` : "—", "", `${SS.n}通り中`),
     ].join("");
-    renderScatter(rows, isCur);
+    $("#rs-cur-lg").textContent = T.curLabel;
+    const sideKey = rs.target === "carry" ? "mode" : "side";
+    $("#rs-sc-lg").innerHTML = rs.target === "carry"
+      ? `<span><i class="dot both"></i>高金利買い・低金利売り</span><span><i class="dot long"></i>円で調達</span>`
+      : `<span><i class="dot both"></i>売買両方</span><span><i class="dot long"></i>買いのみ</span>`;
+    renderScatter(rows, isCur, T.detail, T.curLabel, (x) => (x[sideKey] === "both" || x[sideKey] === "neutral" ? "both" : "long"));
+  }
+
+  let cyChart = null, cySeries = null, cyBench = null;
+  function renderCarry() {
+    const Cy = R.carry;
+    const card = $("#cy-card");
+    card.hidden = !Cy && !R.carry_error;
+    if (!Cy) {
+      if (R.carry_error) $("#cy-sub").textContent = "取得に失敗：" + R.carry_error.slice(0, 120);
+      ["#cy-kpis", "#cy-decomp", "#cy-years", "#cy-hold"].forEach((q) => ($(q).innerHTML = ""));
+      return;
+    }
+    const c = Cy.current, bb = Cy.bench, dc = Cy.decomp;
+    const FREQ = { W: "毎週", M: "毎月", Q: "四半期" };
+    $("#cy-sub").textContent = `基本形：上位${Cy.base.k}通貨買い・下位${Cy.base.k}通貨売り、${FREQ[Cy.base.freq]}入替・${ymd(Cy.period.start)}〜`;
+    $("#cy-kpis").innerHTML = [
+      kpi("シャープ", sh(c.sharpe), cls(c.sharpe), `前半 ${sh(c.sharpe_h1)} / 後半 ${sh(c.sharpe_h2)}`),
+      kpi("年率", pct(c.cagr, true, 1), cls(c.cagr), `円売りバスケット ${pct(bb.cagr, true, 1)}`),
+      kpi("最大ドローダウン", pct(c.max_dd, false, 1), "down", `バスケット ${pct(bb.max_dd, false, 1)}`),
+      kpi("最悪の月", pct(c.worst_month, true, 1), "down", `平均金利差 ${pct(c.avg_carry, true, 2)}/年`),
+    ].join("");
+    if (!cyChart) {
+      cyChart = LC.createChart($("#cy-chart"), { ...base, timeScale: { ...base.timeScale, fixRightEdge: true }, handleScroll: false, handleScale: false, rightPriceScale: { borderVisible: false, mode: LC.PriceScaleMode.Logarithmic } });
+      const fmt = { type: "custom", minMove: 1, formatter: (v) => nf0.format(Math.round(v)) };
+      cySeries = cyChart.addSeries(LC.LineSeries, { color: SER.both, lineWidth: 2, priceLineVisible: false, priceFormat: fmt });
+      cyBench = cyChart.addSeries(LC.LineSeries, { color: SER.long, lineWidth: 2, priceLineVisible: false, priceFormat: fmt });
+    }
+    cySeries.setData(Cy.equity);
+    cyBench.setData(Cy.bench_equity);
+    cyChart.timeScale().fitContent();
+    $("#cy-decomp").innerHTML = [["金利収入", dc.carry], ["為替損益", dc.spot], ["コスト", dc.costs]]
+      .map(([l, v]) => `<div><span>${l}</span><b class="${cls(v)}">${pct(v, true, 0)}</b></div>`).join("");
+    $("#cy-years").innerHTML = Cy.yearly.map((y) => `<div><span>${y.year}</span><b class="${cls(y.ret)}">${pct(y.ret, true, 1)}</b><small>${pct(y.bench, true, 1)}</small></div>`).join("");
+    const rl = Object.entries(Cy.rates_latest).sort((a, b2) => b2[1] - a[1]).map(([k, v]) => `${k} ${(v * 100).toFixed(2)}%`).join("・");
+    $("#cy-hold").innerHTML = `現在の基本形の保有（${ymd(Cy.holdings.as_of)}判定）：<b class="up">買い ${Cy.holdings.long.join("・") || "なし"}</b>／<b class="down">売り ${Cy.holdings.short.join("・") || "なし"}</b><br>政策金利：${rl}（${esc(Cy.rates_source)}）。分解は日次リターンの単純合計。年別の小さい数字は円売りバスケット。`;
   }
 
   function renderPortfolio() {
@@ -441,7 +526,7 @@
     $("#pf-note").innerHTML = `買い持ちは各ペアを1倍で買って持った場合のシャープ（現地通貨）。通貨ペアの表記の向きで符号が変わるので、0付近なら「方向に賭けても儲からないペア」。そこでトレンドフォローがプラスなら、利益は相場の偏りではなくタイミングから来ている。${P.missing && P.missing.length ? `取得できなかったペア：${P.missing.join("、")}` : ""}`;
   }
 
-  function renderScatter(rows, isCur) {
+  function renderScatter(rows, isCur, detail = comboDetail, curLabel = "現行ルール", group = (x) => x.side) {
     const W = 340, H = 300, L = 34, Rr = 10, T = 10, B = 34;
     const pts = rows.filter((x) => x.sharpe_h1 != null && x.sharpe_h2 != null);
     const vals = pts.flatMap((x) => [x.sharpe_h1, x.sharpe_h2]);
@@ -458,7 +543,7 @@
     g += `<text x="${(L + W - Rr) / 2}" y="${H - 4}" text-anchor="middle">前半のシャープ →</text>`;
     g += `<text transform="translate(10 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">後半のシャープ →</text>`;
     const cur = pts.find(isCur);
-    g += pts.map((x) => `<circle cx="${X(x.sharpe_h1).toFixed(1)}" cy="${Y(x.sharpe_h2).toFixed(1)}" r="4.5" fill="${SER[x.side]}" fill-opacity="0.85" stroke="#121826" stroke-width="1.5"/>`).join("");
+    g += pts.map((x) => `<circle cx="${X(x.sharpe_h1).toFixed(1)}" cy="${Y(x.sharpe_h2).toFixed(1)}" r="4.5" fill="${SER[group(x)]}" fill-opacity="0.85" stroke="#121826" stroke-width="1.5"/>`).join("");
     if (cur) g += `<circle cx="${X(cur.sharpe_h1)}" cy="${Y(cur.sharpe_h2)}" r="8" fill="none" stroke="#f1f5f9" stroke-width="2"/>`;
     g += `<circle id="sc-hl" r="8" fill="none" stroke="#60a5fa" stroke-width="2" visibility="hidden"/>`;
     const el = $("#rs-scatter");
@@ -475,7 +560,7 @@
       const hl = svg.querySelector("#sc-hl");
       if (!best) { hl.setAttribute("visibility", "hidden"); return; }
       hl.setAttribute("cx", X(best.sharpe_h1)); hl.setAttribute("cy", Y(best.sharpe_h2)); hl.setAttribute("visibility", "visible");
-      $("#rs-pt").innerHTML = comboDetail(best) + (isCur(best) ? "（現行ルール）" : "");
+      $("#rs-pt").innerHTML = detail(best) + (isCur(best) ? `（${curLabel}）` : "");
     });
   }
 

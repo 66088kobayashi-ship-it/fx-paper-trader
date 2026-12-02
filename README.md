@@ -54,6 +54,8 @@ GitHub Actions (毎時)
 
 - 8通貨ペア（USD/JPY, EUR/JPY, EUR/USD, GBP/USD, AUD/USD, NZD/USD, USD/CAD, USD/CHF）に同じルールを適用したポートフォリオ（各ペアにリスク1%、損益は円換算、スワップは除外）と、その100通りの総当たり
 
+- キャリー戦略（2005〜、2008年を含む）：8通貨を政策金利（BIS）で順位付けし、上位k通貨買い・下位k通貨売り（または円で調達）。入れ替え頻度・モメンタムフィルターを含む72通りと、円売りバスケットとの比較、金利収入と為替損益の分解、年別リターン
+
 比較はシャープレシオで見ます。リスク1%運用と1倍買い持ちでは値動きの大きさが違うので、年率リターンを直接比べても意味がありません。
 
 ## 日銀の金利表の更新
@@ -82,6 +84,7 @@ fxpaper/data.py        yfinance取得・クリーニング・確定足判定
 fxpaper/metrics.py     成績指標
 fxpaper/report.py      dashboard.json 生成
 fxpaper/rates.py       金利差（スワップ）
+fxpaper/carry.py       キャリー戦略（BIS政策金利・通貨バスケット）
 research.py            検証（パラメータ総当たり）
 rates/                 日銀政策金利の履歴
 site/                  ダッシュボード（Lightweight Charts v5.3.0 同梱）

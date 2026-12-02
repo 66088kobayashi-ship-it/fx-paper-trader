@@ -165,3 +165,17 @@ footer a { color: var(--muted); }
 .pairs td { text-align: right; padding: 7px 4px; border-top: 1px solid var(--line); }
 .pairs td small { color: var(--muted); font-size: 10.5px; }
 #pf-chart { margin-top: 4px; }
+
+#rs-sc-lg { display: inline-flex; gap: 12px; }
+.sw.s1 { border-color: var(--s1); }
+.sw.s2 { border-color: var(--s2); }
+#cy-chart { margin-top: 6px; }
+.decomp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+.decomp div { background: var(--panel-2); border-radius: 10px; padding: 8px 10px; }
+.decomp span { display: block; font-size: 11px; color: var(--muted); }
+.decomp b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.years { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 10px; }
+.years div { background: var(--panel-2); border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; }
+.years span { font-size: 10.5px; color: var(--muted); }
+.years b { font-size: 13px; font-variant-numeric: tabular-nums; }
+.years small { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }

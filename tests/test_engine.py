@@ -190,3 +190,54 @@ def test_qjpy_default_keeps_usdjpy_identical():
     a = run(df, p)
     b = run(df.assign(qjpy=1.0), p)
     assert a["trades"] == b["trades"] and a["equity"] == b["equity"]
+
+
+# ---------------------------------------------------------------- carry
+from fxpaper import carry as CY
+
+
+def _flat_market(n=400):
+    idx = pd.bdate_range("2020-01-01", periods=n).strftime("%Y-%m-%d")
+    px = pd.DataFrame({c: 100.0 for c in CY.CCYS}, index=idx)
+    px["JPY"] = 1.0
+    rates = pd.DataFrame({c: 0.01 for c in CY.CCYS}, index=idx)
+    rates["AUD"], rates["JPY"] = 0.05, 0.0
+    return px, rates
+
+
+def test_carry_earns_rate_differential_on_flat_prices():
+    px, rates = _flat_market()
+    res = CY.run_carry(px, rates, px.index[0], k=1, freq="M", mode="neutral", cost_bps=0.0, markup=0.0)
+    w = res["weights"].iloc[-1]
+    assert w["AUD"] == 1.0 and w["JPY"] == -1.0  # long highest, short lowest
+    # long AUD vs JPY earns 5%/yr on calendar days, no spot P&L
+    r = res["ret"].iloc[-1]
+    days = (pd.Timestamp(px.index[-1]) - pd.Timestamp(px.index[-2])).days
+    assert r == pytest.approx(0.05 * days / 365)
+
+
+def test_carry_markup_and_costs_reduce_returns():
+    px, rates = _flat_market()
+    a = CY.run_carry(px, rates, px.index[0], k=2, cost_bps=0.0, markup=0.0)
+    b = CY.run_carry(px, rates, px.index[0], k=2, cost_bps=5.0, markup=0.005)
+    assert b["equity"].iloc[-1] < a["equity"].iloc[-1]
+
+
+def test_carry_no_lookahead():
+    px, rates = _flat_market()
+    rng = np.random.default_rng(0)
+    px = px * np.exp(np.cumsum(rng.normal(0, 0.005, px.shape), axis=0))
+    px["JPY"] = 1.0
+    base = CY.run_carry(px, rates, px.index[0], k=2, freq="W", mom=63)
+    cut = 250
+    rates2, px2 = rates.copy(), px.copy()
+    rates2.iloc[cut:] = rng.uniform(-0.01, 0.08, rates2.iloc[cut:].shape)
+    px2.iloc[cut:, :-1] *= 1.3
+    alt = CY.run_carry(px2, rates2, px.index[0], k=2, freq="W", mom=63)
+    # returns up to and including day `cut` (weights decided before it) are unchanged
+    assert np.allclose(base["ret"].iloc[: cut], alt["ret"].iloc[: cut])
+
+
+def test_signal_days_last_of_period():
+    idx = pd.Index(["2026-01-29", "2026-01-30", "2026-02-02", "2026-02-27", "2026-03-02"])
+    assert list(CY.signal_days(idx, "M")) == [False, True, False, True, True]

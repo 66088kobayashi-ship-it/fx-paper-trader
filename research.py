@@ -27,6 +27,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from fxpaper import carry as CY
 from fxpaper import data as D
 from fxpaper import rates as RT
 from fxpaper.metrics import curve_stats
@@ -224,6 +225,104 @@ def portfolio(frames: dict, base: Params, start: str, split: str, cache: dict, c
     return out
 
 
+CARRY_GRID = {"k": [1, 2, 3], "freq": ["W", "M", "Q"], "mom": [0, 63, 126, 252], "mode": ["neutral", "jpy"]}
+CARRY_BASE = {"k": 3, "freq": "M", "mom": 0, "mode": "neutral"}
+CARRY_START = "2005-01-01"  # includes the 2008 carry crash
+CARRY_COST_BPS = 1.0
+
+
+def synthetic_rates(index: pd.Index, seed: int = 3) -> pd.DataFrame:
+    """Offline stand-in for BIS policy rates: step functions per currency."""
+    rng = np.random.default_rng(seed)
+    out = {}
+    for i, c in enumerate(CY.CCYS):
+        lvl = {"JPY": 0.001, "CHF": 0.005, "EUR": 0.015, "USD": 0.025, "GBP": 0.025, "CAD": 0.025, "AUD": 0.04, "NZD": 0.045}[c]
+        steps = np.repeat(rng.normal(0, 0.0025, len(index) // 60 + 1), 60)[: len(index)]
+        out[c] = np.clip(lvl + np.cumsum(steps) * 0.3, -0.0075, 0.08)
+    return pd.DataFrame(out, index=index)
+
+
+def _periodic(eq: pd.Series, capital: float, rule: str) -> pd.Series:
+    e = pd.Series(eq.values, index=pd.to_datetime(eq.index))
+    last = e.resample(rule).last().dropna()
+    return last / last.shift(1).fillna(capital) - 1.0
+
+
+def carry_section(frames: dict, base: Params, offline: bool) -> dict:
+    px = CY.currency_prices(frames)
+    rates = synthetic_rates(px.index) if offline else CY.fetch_policy_rates("2003-01-01")
+    rates = rates.reindex(px.index.union(rates.index)).sort_index().ffill().reindex(px.index)
+    first_ok = rates.dropna().index[0]
+    start = max(CARRY_START, (pd.Timestamp(px.index[0]) + pd.Timedelta(days=380)).strftime("%Y-%m-%d"), first_ok)
+    dates = px.index[px.index >= start]
+    split = dates[len(dates) // 2]
+    cap = base.initial_capital
+
+    def ev(cfg: dict) -> dict:
+        res = CY.run_carry(px, rates, start, cost_bps=CARRY_COST_BPS, markup=base.swap_markup, capital=cap, **cfg)
+        eq = res["equity"]
+        out = curve_summary(list(eq.values), list(eq.index), cap, split)
+        mret = _periodic(eq, cap, "ME")
+        out.update(worst_month=float(mret.min()), avg_carry=res["avg_carry"], turnover=res["turnover_per_year"])
+        out["_res"] = res
+        return out
+
+    rows = []
+    for k, freq, mom, mode in itertools.product(*CARRY_GRID.values()):
+        x = ev({"k": k, "freq": freq, "mom": mom, "mode": mode})
+        rows.append({"k": k, "freq": freq, "mom": mom, "mode": mode, **clean(x)})
+    cur = ev(CARRY_BASE)
+    res = cur.pop("_res")
+
+    # benchmark: equal-weight long the 7 foreign currencies vs JPY (= short JPY basket)
+    mask = CY.signal_days(px.index, "M")
+    bw = pd.DataFrame([{c: (0.0 if c == "JPY" else 1 / 7) for c in CY.CCYS}] * int(mask.sum()), index=px.index[mask])
+    bres = CY.simulate(px, rates, bw, start, CARRY_COST_BPS, base.swap_markup, cap)
+    beq = bres["equity"]
+    bench = curve_summary(list(beq.values), list(beq.index), cap, split)
+    bench["worst_month"] = float(_periodic(beq, cap, "ME").min())
+
+    yc, yb = _periodic(res["equity"], cap, "YE"), _periodic(beq, cap, "YE")
+    yearly = [{"year": int(d.year), "ret": r(v), "bench": r(yb.get(d))} for d, v in yc.items()]
+
+    def weekly(eq: pd.Series) -> list:
+        e = pd.Series(eq.values, index=pd.to_datetime(eq.index)).resample("W-FRI").last().dropna()
+        return [{"time": d.strftime("%Y-%m-%d"), "value": round(float(v))} for d, v in e.items()]
+
+    last_t = res["targets"].dropna().iloc[-1]
+    holdings = {
+        "as_of": res["targets"].dropna().index[-1],
+        "long": [c for c in CY.CCYS if last_t[c] > 0],
+        "short": [c for c in CY.CCYS if last_t[c] < 0],
+    }
+    def is_cur(x):
+        return all(x[k] == v for k, v in CARRY_BASE.items())
+
+    out = {
+        "period": {"start": start, "end": dates[-1], "split": split},
+        "base": CARRY_BASE,
+        "cost_bps": CARRY_COST_BPS,
+        "rates_latest": {c: r(rates[c].iloc[-1]) for c in CY.CCYS},
+        "rates_source": "synthetic (offline)" if offline else "BIS WS_CBPOL",
+        "current": clean(cur),
+        "decomp": {"spot": r(res["spot"]), "carry": r(res["carry"]), "costs": r(res["costs"])},
+        "bench": clean(bench),
+        "equity": weekly(res["equity"]),
+        "bench_equity": weekly(beq),
+        "yearly": yearly,
+        "holdings": holdings,
+        "grid": {"axes": CARRY_GRID, "rows": rows},
+        "summary": sweep_summary(rows, is_cur),
+    }
+    c, sm = out["current"], out["summary"]
+    print(f"[carry] {start}..{dates[-1]} split {split}; base sharpe {c['sharpe']} (h1 {c['sharpe_h1']}, h2 {c['sharpe_h2']}), dd {c['max_dd']}, worst month {c['worst_month']}, cagr {c['cagr']}")
+    print(f"[carry] decomposition spot {out['decomp']['spot']} carry {out['decomp']['carry']} costs {out['decomp']['costs']}; bench sharpe {out['bench']['sharpe']} dd {out['bench']['max_dd']}")
+    print(f"[carry] sweep: sharpe>0 {sm['pct_sharpe_pos']}, median {sm['median_sharpe']}, both halves>0 {sm['pct_both_halves_pos']}, rank corr {sm['rank_corr_halves']}, base rank {sm['current_rank']}/{sm['n']}")
+    print(f"[carry] holdings {holdings}; rates {out['rates_latest']}")
+    print("[carry] yearly " + " ".join(f"{y['year']}:{y['ret']:+.3f}" for y in yearly))
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=str(ROOT / "config.json"))
@@ -341,6 +440,13 @@ def main() -> int:
         for pp in pairs_out:
             print(f"   {pp['name']}: sharpe {pp['sharpe']}  bh {pp['bh_sharpe']}  trades {pp['n_trades']}  pnl {pp['pnl']}")
         print(f"   sweep: sharpe>0 {ps['pct_sharpe_pos']}, median {ps['median_sharpe']}, both halves>0 {ps['pct_both_halves_pos']}, rank corr {ps['rank_corr_halves']}, current rank {ps['current_rank']}/{ps['n']}")
+
+        # ---- 5: cross-sectional carry
+        try:
+            out["carry"] = carry_section(frames, base, offline=bool(a.pairs_dir))
+        except Exception as e:
+            print(f"[carry] FAILED: {e!r}")
+            out["carry_error"] = str(e)[:500]
 
     out["runtime_s"] = round(time.time() - t0, 1)
     path = Path(a.out)

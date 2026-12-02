@@ -82,8 +82,18 @@
     <p class="note" id="pf-note"></p>
   </section>
 
+  <section class="card" data-view="research" hidden id="cy-card">
+    <h2>キャリー戦略 <small id="cy-sub"></small></h2>
+    <div class="kpis small-kpis" id="cy-kpis"></div>
+    <div class="legend"><span><i class="sw s1"></i>キャリー（基本形）</span><span><i class="sw s2"></i>円売りバスケット（7通貨均等買い）</span></div>
+    <div id="cy-chart" class="chart small"></div>
+    <div class="decomp" id="cy-decomp"></div>
+    <div class="years" id="cy-years"></div>
+    <p class="note" id="cy-hold"></p>
+  </section>
+
   <section class="card" data-view="research" hidden>
-    <h2>パラメータ別のシャープレシオ <small>行 SMA × 列 ATR倍率</small></h2>
+    <h2>パラメータ別のシャープレシオ <small id="rs-axes">行 SMA × 列 ATR倍率</small></h2>
     <div class="chips" id="rs-target"></div>
     <div class="chips" id="rs-lb"></div>
     <div class="chips" id="rs-side"></div>
@@ -95,7 +105,7 @@
   <section class="card" data-view="research" hidden>
     <h2>前半と後半で再現するか <small id="rs-split"></small></h2>
     <div class="kpis small-kpis" id="rs-robust"></div>
-    <div class="legend scatter-legend"><span><i class="dot both"></i>売買両方</span><span><i class="dot long"></i>買いのみ</span><span><i class="dot cur"></i>現行ルール</span></div>
+    <div class="legend scatter-legend"><span id="rs-sc-lg"><span><i class="dot both"></i>売買両方</span><span><i class="dot long"></i>買いのみ</span></span><span><i class="dot cur"></i><span id="rs-cur-lg">現行ルール</span></span></div>
     <div id="rs-scatter" class="scatter"></div>
     <p id="rs-pt" class="note">点をタップすると詳細を表示</p>
   </section>
