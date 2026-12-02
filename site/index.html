@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0f17">
 <meta name="robots" content="noindex">
-<title>USD/JPY ペーパートレード · fx_mom_v1</title>
+<title>ペーパートレード · ETF v2 / FX v1</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f17'/%3E%3Cpath d='M5 22l7-7 5 4 10-11' stroke='%2322c55e' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -13,7 +13,7 @@
 <header class="top">
   <div class="row">
     <div>
-      <div class="sym">USD/JPY <span class="tag" id="strat">fx_mom_v1</span></div>
+      <div class="sym"><span id="title">ETF v2</span> <span class="tag" id="strat"></span></div>
       <div class="meta" id="updated">読み込み中…</div>
     </div>
     <div class="quote">
@@ -23,13 +23,45 @@
   </div>
   <div class="stale" id="stale" hidden></div>
   <nav class="seg" role="tablist">
-    <button data-mode="paper" role="tab">ペーパー</button>
-    <button data-mode="backtest" role="tab">バックテスト</button>
-    <button data-mode="research" role="tab">検証</button>
+    <button data-tab="etf" role="tab">ETF v2</button>
+    <button data-tab="fx" role="tab">FX v1</button>
+    <button data-tab="research" role="tab">検証</button>
   </nav>
 </header>
 
 <main>
+  <!-- ETF v2 (default tab) -->
+  <section class="card" data-view="etf" id="ep-status">
+    <h2>フォワード成績 <small id="etfp-sub"></small></h2>
+    <div class="kpis small-kpis" id="etfp-kpis"></div>
+    <div class="legend" id="etfp-lg"><span><i class="sw s2"></i>v2 ブレンド</span><span><i class="sw s3"></i>60/40</span></div>
+    <div id="etfp-chart" class="chart small"></div>
+    <p class="note" id="etfp-note"></p>
+  </section>
+
+  <section class="card" data-view="etf" id="ep-alloc">
+    <h2>いまの配分 <small id="ep-alloc-sub"></small></h2>
+    <div class="alloc" id="ep-alloc-bars"></div>
+    <p class="note" id="ep-alloc-note"></p>
+  </section>
+
+  <section class="card" data-view="etf" id="ep-bt">
+    <h2>過去の検証との比較 <small>米ドル建て</small></h2>
+    <table class="pairs" id="ep-bt-table"></table>
+    <p class="note" id="ep-bt-note"></p>
+  </section>
+
+  <section class="card rules" data-view="etf">
+    <h2>ルール（事前登録 v2）</h2>
+    <ul id="ep-rules"></ul>
+  </section>
+
+  <!-- FX v1 -->
+  <section class="card fx-head" data-view="trade">
+    <p class="note" style="margin:0 0 10px">USD/JPY・fx_mom_v1。検証の結果、優位性なし（検証タブ参照）。記録のため運用を続けています。</p>
+    <div class="chips" id="fx-mode"><button data-mode="paper">ペーパー</button><button data-mode="backtest">バックテスト</button></div>
+  </section>
+
   <section class="card pos" id="pos" data-view="trade"></section>
 
   <section class="kpis" id="kpis" data-view="trade"></section>
@@ -125,22 +157,14 @@
     <p id="rs-pt" class="note">点をタップすると詳細を表示</p>
   </section>
 
-  <section class="card" data-view="trade" id="etfp-card" hidden>
-    <h2>ETF v2 フォワード <small id="etfp-sub"></small></h2>
-    <div class="kpis small-kpis" id="etfp-kpis"></div>
-    <div class="legend" id="etfp-lg"><span><i class="sw s2"></i>v2 ブレンド</span><span><i class="sw s3"></i>60/40</span></div>
-    <div id="etfp-chart" class="chart small"></div>
-    <p class="note" id="etfp-note"></p>
-  </section>
-
-  <section class="card rules">
+  <section class="card rules" data-view="trade">
     <h2>ルール</h2>
     <ul id="rules"></ul>
   </section>
 </main>
 
 <footer>
-  <p>仮想売買（ペーパートレード）の記録です。実際の取引・投資助言ではありません。スワップは金利差からの推定値です。</p>
+  <p>仮想売買（ペーパートレード）の記録です。実際の取引・投資助言ではありません。FXのスワップは金利差からの推定値、ETFは米ドル建てです。</p>
   <p>Charts by <a href="https://www.tradingview.com/" rel="noopener" target="_blank">TradingView</a> Lightweight Charts™ · Data: Yahoo Finance via yfinance</p>
 </footer>
 

@@ -198,3 +198,18 @@ h3.sub { font-size: 12px; color: var(--muted); font-weight: 700; margin: 14px 0 
 .decomp.five b { font-size: 13px; }
 .variants .v.reg .lab::after { content: "事前登録"; font-size: 10.5px; color: var(--accent); background: rgba(96,165,250,.12); border-radius: 5px; padding: 1px 5px; margin-left: 6px; }
 .verdicts .vd.wide { grid-column: 1 / -1; }
+
+/* ETF allocation: diverging bars around zero */
+.alloc { display: grid; gap: 4px; }
+.alloc .r { display: grid; grid-template-columns: 44px 1fr 1fr 56px; align-items: center; gap: 0; font-size: 12px; min-height: 22px; }
+.alloc .r .k { font-weight: 600; }
+.alloc .r .k small { display: block; font-size: 10px; color: var(--muted); font-weight: 500; line-height: 1.1; }
+.alloc .r .neg, .alloc .r .pos { height: 12px; display: flex; }
+.alloc .r .neg { justify-content: flex-end; border-right: 1px solid rgba(148,163,184,.45); }
+.alloc .r .neg i, .alloc .r .pos i { display: block; height: 100%; }
+.alloc .r .neg i { background: var(--div-neg); border-radius: 4px 0 0 4px; }
+.alloc .r .pos i { background: var(--div-pos); border-radius: 0 4px 4px 0; }
+.alloc .r .v { text-align: right; font-variant-numeric: tabular-nums; }
+.alloc .hd { display: grid; grid-template-columns: 44px 1fr 1fr 56px; font-size: 10.5px; color: var(--muted); margin-bottom: 2px; }
+.alloc .hd span:nth-child(2) { text-align: right; padding-right: 6px; }
+.alloc .hd span:nth-child(3) { padding-left: 6px; }

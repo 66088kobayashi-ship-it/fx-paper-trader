@@ -1,4 +1,6 @@
-# fx-paper-trader — USD/JPY 自動ペーパートレード（fx_mom_v1）
+# fx-paper-trader — 自動ペーパートレード（ETF v2 / FX v1）
+
+ダッシュボードは3タブ：**ETF v2**（60/40＋トレンド20% のフォワード、既定のタブ）／**FX v1**（USD/JPY fx_mom_v1、検証の結果優位性なし・記録のため継続）／**検証**。
 
 yfinance の日足で `fx_mom_v1` を毎時実行し、仮想口座を積み上げて GitHub Pages のダッシュボードに出します。手作業ゼロ、サーバー不要。
 

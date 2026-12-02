@@ -23,8 +23,14 @@
 
   // ---------- state
   let D = null;
-  let mode = "paper";
-  try { mode = localStorage.getItem("fxp.mode") || "paper"; } catch (_) {}
+  let mode = "paper"; // FX v1 sub-view: paper | backtest
+  let tab = "etf";    // etf | fx | research
+  try {
+    mode = localStorage.getItem("fxp.mode") || "paper";
+    tab = localStorage.getItem("fxp.tab") || "etf";
+  } catch (_) {}
+  if (!["paper", "backtest"].includes(mode)) mode = "paper";
+  if (!["etf", "fx", "research"].includes(tab)) tab = "etf";
   let range = null;
   let tradeLimit = 30;
   let priceLines = [];
@@ -74,7 +80,47 @@
   });
 
   // ---------- render
+  function setStale(ageH, limitH, what) {
+    const st = $("#stale");
+    st.hidden = !(ageH >= limitH);
+    if (!st.hidden) st.textContent = `⚠ ${what}の最終更新から${Math.floor(ageH)}時間経過。GitHub Actions の実行状況を確認してください。`;
+  }
+
   function renderHeader() {
+    document.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+    document.querySelectorAll("#fx-mode button").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+    const chg = $("#chg");
+    if (tab === "etf") {
+      $("#title").textContent = "ETF v2";
+      $("#strat").textContent = "60/40＋トレンド20%";
+      const S2 = EP && EP.summary && EP.summary.blend ? EP.summary : null;
+      if (S2) {
+        $("#px").textContent = pct(S2.blend.ret, true, 2);
+        $("#px").className = "px " + cls(S2.blend.ret);
+        const d = S2.blend.ret - S2.sixty40.ret;
+        chg.textContent = `60/40比 ${pct(d, true, 2)}`;
+        chg.className = "chg " + cls(d);
+      } else {
+        $("#px").textContent = "開始待ち";
+        $("#px").className = "px";
+        chg.textContent = "\u00a0";
+        chg.className = "chg";
+      }
+      $("#updated").textContent = EP ? `更新 ${jst(EP.updated_at)}${EP.last_date ? ` ・ 終値 ${ymd(EP.last_date)}` : ""}` : "データなし";
+      setStale(EP ? (Date.now() - new Date(EP.updated_at).getTime()) / 3.6e6 : 0, 80, "ETF");
+      return;
+    }
+    if (tab === "research") {
+      $("#title").textContent = "検証";
+      $("#strat").textContent = "";
+      $("#px").textContent = "";
+      chg.textContent = "\u00a0";
+      $("#updated").textContent = R && R.generated_at ? `計算 ${jst(R.generated_at)}（毎週月曜に更新）` : "読み込み中…";
+      $("#stale").hidden = true;
+      return;
+    }
+    $("#title").textContent = "USD/JPY";
+    $("#px").className = "px";
     $("#strat").textContent = D.strategy.name;
     const last = D.price.value;
     const ref = D.price.ref;
@@ -86,11 +132,7 @@
       el.className = "chg " + cls(d);
     }
     $("#updated").textContent = `更新 ${jst(D.generated_at)} ・ 日足確定 ${ymd(D.last_complete_bar)}`;
-    const ageH = (Date.now() - new Date(D.generated_at).getTime()) / 3.6e6;
-    const st = $("#stale");
-    st.hidden = ageH < STALE_HOURS;
-    if (!st.hidden) st.textContent = `⚠ 最終更新から${Math.floor(ageH)}時間経過。GitHub Actions の実行状況を確認してください。`;
-    document.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+    setStale((Date.now() - new Date(D.generated_at).getTime()) / 3.6e6, STALE_HOURS, "FX");
     $("#lg-sma").textContent = D.strategy.sma_period;
   }
 
@@ -265,11 +307,12 @@
   }
 
   function render() {
+    const view = { etf: "etf", fx: "trade", research: "research" }[tab];
+    document.querySelectorAll("[data-view]").forEach((el) => (el.hidden = el.dataset.view !== view));
+    if (tab === "etf") { renderHeader(); return renderEtfPaper(); }
+    if (tab === "research") { renderHeader(); return renderResearch(); }
+    if (!D) return;
     renderHeader();
-    const research = mode === "research";
-    document.querySelectorAll("[data-view]").forEach((el) => (el.hidden = (el.dataset.view === "research") !== research));
-    if (research) return renderResearch();
-    renderEtfPaper();
     const S = D[mode];
     renderPosition(S);
     renderKpis(S);
@@ -312,7 +355,7 @@
   }
 
   function renderResearch() {
-    if (!R) { $("#rs-verdict").innerHTML = "<p>読み込み中…</p>"; loadResearch().then(() => mode === "research" && renderResearch()); return; }
+    if (!R) { $("#rs-verdict").innerHTML = "<p>読み込み中…</p>"; loadResearch().then(() => { if (tab === "research") { renderHeader(); renderResearch(); } }); return; }
     if (R.error) {
       document.querySelectorAll('[data-view="research"]').forEach((el, i) => (el.hidden = i > 0));
       $("#rs-verdict").innerHTML = "<p>検証結果がまだありません。GitHub Actions の <b>research</b> ワークフローの完了後に表示されます。</p>";
@@ -525,25 +568,76 @@
     $("#etf-note").innerHTML = `${E.blend ? `A と 60/40 の日次相関 ${sh(E.blend.corr_a_6040)}。` : ""}最新の判定（${ymd(E.results.A.latest.as_of)}）A：${wA || "なし"}<br>B：${wB || "全額現金"}<br>A の平均グロス ${num(E.results.A.avg_gross, 2)}倍・平均ネット ${num(E.results.A.avg_net, 2)}倍。損益は米ドル建て（円の為替変動を含まない）。寄与は日次超過リターンの単純合計。`;
   }
 
-  async function loadEtfPaper() {
+  async function getJSON(url) {
     try {
-      const r = await fetch(`research/etf_paper.json?t=${Date.now()}`, { cache: "no-store" });
-      EP = r.ok ? await r.json() : null;
+      const r = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
+      return r.ok ? await r.json() : null;
     } catch (_) {
-      EP = null;
+      return null;
     }
   }
 
+  async function loadEtfPaper() {
+    [EP, E] = await Promise.all([getJSON("research/etf_paper.json"), getJSON("research/etf.json")]);
+  }
+
+  const CLS = { SPY: "株式", IWM: "株式", EFA: "株式", EEM: "株式", EWJ: "株式", TLT: "債券", IEF: "債券", LQD: "債券", TIP: "債券", EMB: "債券",
+    GLD: "商品", SLV: "商品", USO: "商品", DBC: "商品", DBA: "商品", UUP: "通貨", FXE: "通貨", FXY: "通貨", FXA: "通貨", VNQ: "不動産" };
+  const preregUrl = () => {
+    const h = location.hostname;
+    if (h.endsWith(".github.io")) return `https://github.com/${h.split(".")[0]}/${location.pathname.split("/")[1]}/blob/main/PREREGISTRATION.md`;
+    return "https://github.com/66088kobayashi-ship-it/fx-paper-trader/blob/main/PREREGISTRATION.md";
+  };
+
+  function renderAlloc() {
+    const share = EP ? EP.a_share : 0.2;
+    const a = (EP && EP.current_a && EP.current_a.weights) || {};
+    const eff = {};
+    for (const [k, v] of Object.entries({ SPY: 0.6, IEF: 0.4 })) eff[k] = (eff[k] || 0) + (1 - share) * v;
+    for (const [k, v] of Object.entries(a)) eff[k] = (eff[k] || 0) + share * v;
+    const rows = Object.entries(eff).filter(([, v]) => Math.abs(v) >= 0.0005).sort((x, y) => y[1] - x[1]);
+    const mx = Math.max(...rows.map(([, v]) => Math.abs(v)), 0.01);
+    const gross = rows.reduce((t, [, v]) => t + Math.abs(v), 0), net = rows.reduce((t, [, v]) => t + v, 0);
+    $("#ep-alloc-sub").textContent = EP && EP.current_a.signal_date ? `${ymd(EP.current_a.signal_date)} 判定・グロス ${num(gross, 2)}倍・ネット ${num(net, 2)}倍` : "";
+    $("#ep-alloc-bars").innerHTML = `<div class="hd"><span></span><span>売り</span><span>買い</span><span></span></div>` + rows.map(([k, v]) => {
+      const w = (Math.abs(v) / mx) * 100;
+      return `<div class="r" title="${k} ${pct(v, true, 1)}"><span class="k">${k}<small>${CLS[k] || ""}</small></span>
+        <span class="neg">${v < 0 ? `<i style="width:${w}%"></i>` : ""}</span><span class="pos">${v > 0 ? `<i style="width:${w}%"></i>` : ""}</span>
+        <span class="v">${pct(v, true, 1)}</span></div>`;
+    }).join("");
+    $("#ep-alloc-note").innerHTML = `資産全体に対する比率。60/40部分（80%）とトレンド部分（20%）を合算した実質の持ち高です。マイナスは売り（空売り）で、現物の買いだけでは再現できません。トレンド部分は毎月末に判定し、翌営業日から入れ替えます。`;
+  }
+
+  function renderEtfBacktest() {
+    if (!E || !E.blend) { $("#ep-bt-table").innerHTML = ""; $("#ep-bt-note").textContent = "検証結果を読み込めませんでした。"; return; }
+    const rows = [["v2 ブレンド", E.blend.result], ["60/40", E.bench.sixty40], ["SPY 買い持ち", E.bench.spy]];
+    $("#ep-bt-table").innerHTML = `<tr><th></th><th>シャープ<br><small>2007〜23</small></th><th>最大DD<br><small>2007〜23</small></th><th>シャープ<br><small>2024〜</small></th></tr>` +
+      rows.map(([t, x]) => `<tr><td>${t}</td><td><b>${sh(x.main.sharpe)}</b></td><td>${pct(x.main.max_dd, false, 0)}</td><td><b>${sh(x.holdout.sharpe)}</b></td></tr>`).join("");
+    const v = E.verdict.v2;
+    $("#ep-bt-note").innerHTML = `事前登録の判定：${v.pass ? '<b class="pass">合格</b>' : '<b class="fail">不合格</b>'}。ただし2007〜2023年は登録前に結果が見えていた期間なので弱い証拠です。本当の検証は 2024年以降とこのフォワードです。詳細は「検証」タブ。`;
+  }
+
+  function renderEtfRules() {
+    $("#ep-rules").innerHTML = [
+      `<b>配分</b>：60/40（SPY 60%・IEF 40%）を 80%、トレンドフォロー（A）を 20%`,
+      `<b>トレンド部分</b>：株・債券・商品・通貨・不動産の ETF 20本。過去12か月のリターン（無リスク金利を差し引き）がプラスなら買い、マイナスなら売り。値動きの小さい ETF ほど多く持ち、全体の振れ幅を年10%に保つ（上限2倍）`,
+      `<b>売買</b>：毎月末の終値で判定し、翌営業日から適用。入れ替えコスト 5bp、売りの貸株料 年0.5%`,
+      `<b>記録</b>：2026/12/02 の米国終値を 1 として、毎営業日の終値で基準価額を追記（過去は書き換えない）。平日の日本時間 朝7:41ごろ更新`,
+      `<b>評価</b>：2027/12/31 と 2028/12/31。2年時点でシャープが 60/40 より 0.2 以上低い、または最大DDが 60/40 より深ければ採用しない`,
+      `<b>事前登録</b>：<a href="${preregUrl()}" target="_blank" rel="noopener">PREREGISTRATION.md</a>（結果を見る前に固定したルールと基準）`,
+    ].map((x) => `<li>${x}</li>`).join("");
+  }
+
   function renderEtfPaper() {
-    const card = $("#etfp-card");
-    card.hidden = mode !== "paper";
-    if (card.hidden) return;
+    renderAlloc();
+    renderEtfBacktest();
+    renderEtfRules();
     if (!EP || !EP.nav || EP.nav.length < 2) {
       $("#etfp-sub").textContent = "60/40 80%＋トレンド 20%";
       $("#etfp-kpis").innerHTML = "";
       $("#etfp-chart").style.display = "none";
       $("#etfp-lg").style.display = "none";
-      $("#etfp-note").innerHTML = `2026/12/02 の米国市場の終値から記録を開始します（初回の記録は日本時間 12/3 朝 7:41 ごろ）。評価は 2027/12/31 と 2028/12/31。事前登録の撤退基準：2年時点でシャープが 60/40 より 0.2 以上低い、または最大DDが 60/40 より深い。`;
+      $("#etfp-note").innerHTML = `2026/12/02 の米国市場の終値を起点に記録を始めます。最初の成績が出るのは日本時間 12/4 朝 7:41 ごろの更新からです。`;
       return;
     }
     const S2 = EP.summary;
@@ -567,7 +661,7 @@
     epChart.timeScale().fitContent();
     const w = Object.entries(EP.current_a.weights || {}).sort((a2, b2) => Math.abs(b2[1]) - Math.abs(a2[1])).slice(0, 10)
       .map(([k, v]) => `${k} ${v > 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(0)}%`).join("・");
-    $("#etfp-note").innerHTML = `トレンド部分（A）の比率（${ymd(EP.current_a.signal_date)} 判定）：${w || "なし"}。ブレンド全体ではこの20%分。米ドル建て。評価は ${EP.next_review.map(ymd).join(" と ")}、事前登録の撤退基準：2年時点でシャープが 60/40 より 0.2 以上低い、または最大DDが 60/40 より深い。`;
+    $("#etfp-note").innerHTML = `基準価額は開始日を 1 とした値（米ドル建て）。数週間〜数か月の差はほぼ偶然で、判断に使えるのは評価日（${EP.next_review.map(ymd).join("・")}）の結果です。`;
   }
 
   let cyChart = null, cySeries = null, cyBench = null;
@@ -680,24 +774,32 @@
       if (!r.ok) throw new Error(r.status);
       D = await r.json();
     } catch (e) {
-      if (first) $("#updated").textContent = "データの読み込みに失敗しました（" + e.message + "）";
-      return;
+      D = null;
+      if (first && tab === "fx") $("#updated").textContent = "データの読み込みに失敗しました（" + e.message + "）";
     }
     await loadEtfPaper();
-    candle.setData(D.candles);
-    smaSeries.setData(D.sma);
-    renderRules();
-    if (!first && mode === "research") await loadResearch();
+    if (D) {
+      candle.setData(D.candles);
+      smaSeries.setData(D.sma);
+      renderRules();
+    }
+    if (!first && tab === "research") await loadResearch();
     render();
   }
 
   // ---------- events
   document.querySelectorAll(".seg button").forEach((b) =>
     b.addEventListener("click", () => {
+      tab = b.dataset.tab;
+      try { localStorage.setItem("fxp.tab", tab); } catch (_) {}
+      window.scrollTo(0, 0);
+      render();
+    }));
+  document.querySelectorAll("#fx-mode button").forEach((b) =>
+    b.addEventListener("click", () => {
       mode = b.dataset.mode;
       try { localStorage.setItem("fxp.mode", mode); } catch (_) {}
       tradeLimit = 30;
-      window.scrollTo(0, 0);
       if (D) render();
     }));
   document.querySelectorAll("#ranges button").forEach((b) => b.addEventListener("click", () => D && setRange(+b.dataset.r)));
