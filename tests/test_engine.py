@@ -241,3 +241,47 @@ def test_carry_no_lookahead():
 def test_signal_days_last_of_period():
     idx = pd.Index(["2026-01-29", "2026-01-30", "2026-02-02", "2026-02-27", "2026-03-02"])
     assert list(CY.signal_days(idx, "M")) == [False, True, False, True, True]
+
+
+# ---------------------------------------------------------------- etf tsmom
+from fxpaper import tsmom as TS
+
+
+def _etf_panel():
+    rng = np.random.default_rng(1)
+    idx = pd.bdate_range("2005-01-01", periods=1400).strftime("%Y-%m-%d")
+    cols = {s: 100 * np.exp(np.cumsum(rng.normal(0.0002, 0.01, len(idx)))) for s in ["SPY", "TLT", "GLD", "UUP"]}
+    px = pd.DataFrame(cols, index=idx)
+    px.loc[px.index < "2006-01-01", "UUP"] = np.nan  # late listing
+    rf = TS.daily_rf(pd.Series(0.02, index=idx), px.index)
+    return px, rf
+
+
+def test_tsmom_caps_and_long_only():
+    px, rf = _etf_panel()
+    a = TS.weights_path(px, rf, "A")
+    b = TS.weights_path(px, rf, "B")
+    assert (a.abs().sum(axis=1) <= 2.0 + 1e-9).all()
+    assert (b >= 0).all().all() and (b.sum(axis=1) <= 1.0 + 1e-9).all()
+    # UUP is not traded before it has MIN_HIST days of history
+    first_ok = px["UUP"].first_valid_index()
+    early = a[a.index < first_ok]
+    assert (early["UUP"] == 0).all()
+
+
+def test_tsmom_no_lookahead():
+    px, rf = _etf_panel()
+    base = TS.weights_path(px, rf, "A")
+    px2 = px.copy()
+    px2.iloc[1000:] *= np.linspace(1, 3, len(px2) - 1000)[:, None]
+    alt = TS.weights_path(px2, rf, "A")
+    d = px.index[999]
+    pd.testing.assert_frame_equal(base[base.index <= d], alt[alt.index <= d])
+
+
+def test_tsmom_return_identity():
+    """With zero weights the strategy earns exactly the risk-free rate."""
+    px, rf = _etf_panel()
+    zero = TS.weights_path(px, rf, "A") * 0
+    sim = TS.simulate(px, rf, zero, px.index[400], px.index[-1])
+    assert np.allclose(sim["ret"].to_numpy(), sim["rf"].to_numpy())

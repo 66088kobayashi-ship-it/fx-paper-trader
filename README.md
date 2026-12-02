@@ -58,6 +58,10 @@ GitHub Actions (毎時)
 
 比較はシャープレシオで見ます。リスク1%運用と1倍買い持ちでは値動きの大きさが違うので、年率リターンを直接比べても意味がありません。
 
+## ETFトレンドフォロー（事前登録）
+
+`PREREGISTRATION.md` にルール・期間・合格基準を**検証前に**固定してから `research_etf.py` を実行した。ルールを変えるときは v2 として新しく登録し、v1 の結果は残す。
+
 ## 日銀の金利表の更新
 
 日銀が政策金利を変えたら `rates/boj_policy_rate.csv` に1行追加して push してください。戦略パラメータではないので、ペーパー口座はリセットされません。
@@ -86,6 +90,8 @@ fxpaper/report.py      dashboard.json 生成
 fxpaper/rates.py       金利差（スワップ）
 fxpaper/carry.py       キャリー戦略（BIS政策金利・通貨バスケット）
 research.py            検証（パラメータ総当たり）
+research_etf.py        ETFトレンドフォローの事前登録検証
+fxpaper/tsmom.py       ETFトレンドフォローのエンジン
 rates/                 日銀政策金利の履歴
 site/                  ダッシュボード（Lightweight Charts v5.3.0 同梱）
 state/                 ペーパー口座の状態（Actions が commit）

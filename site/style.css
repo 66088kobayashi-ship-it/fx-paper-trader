@@ -179,3 +179,21 @@ footer a { color: var(--muted); }
 .years span { font-size: 10.5px; color: var(--muted); }
 .years b { font-size: 13px; font-variant-numeric: tabular-nums; }
 .years small { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+:root { --s3: #00a888; }
+.sw.s3 { border-color: var(--s3); }
+.verdicts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.verdicts .vd { background: var(--panel-2); border-radius: 10px; padding: 10px 12px; }
+.verdicts .vd h3 { margin: 0 0 6px; font-size: 12.5px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.verdicts .vd ul { list-style: none; margin: 0; padding: 0; font-size: 11.5px; color: var(--muted); }
+.verdicts .vd li { display: flex; justify-content: space-between; gap: 6px; padding: 2px 0; }
+.verdicts .vd li b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pass { color: var(--up); }
+.fail { color: var(--down); }
+.badge.ok { background: rgba(34,197,94,.15); color: var(--up); }
+.badge.ng { background: rgba(239,68,68,.15); color: var(--down); }
+h3.sub { font-size: 12px; color: var(--muted); font-weight: 700; margin: 14px 0 6px; }
+.decomp.five { grid-template-columns: repeat(5, 1fr); }
+.decomp.five div { padding: 6px 6px; }
+.decomp.five b { font-size: 13px; }
+.variants .v.reg .lab::after { content: "事前登録"; font-size: 10.5px; color: var(--accent); background: rgba(96,165,250,.12); border-radius: 5px; padding: 1px 5px; margin-left: 6px; }

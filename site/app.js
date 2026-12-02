@@ -29,6 +29,8 @@
   let tradeLimit = 30;
   let priceLines = [];
   let R = null;
+  let E = null;
+  let etfChart = null, etfLines = null;
   let rs = { lb: null, side: null, sel: null, target: "usdjpy" };
   let pfChart = null, pfSeries = null;
 
@@ -293,6 +295,12 @@
 
   async function loadResearch() {
     try {
+      const re = await fetch(`research/etf.json?t=${Date.now()}`, { cache: "no-store" });
+      E = re.ok ? await re.json() : null;
+    } catch (_) {
+      E = null;
+    }
+    try {
       const r = await fetch(`research/research.json?t=${Date.now()}`, { cache: "no-store" });
       if (!r.ok) throw new Error(r.status);
       R = await r.json();
@@ -348,6 +356,11 @@
     } else if (R.carry_error) {
       lines.push(`キャリーの検証は金利データの取得に失敗しました（${esc(R.carry_error.slice(0, 80))}）。`);
     }
+    if (E) {
+      const va = E.verdict.A, vb = E.verdict.B, A = E.results.A.main, Bm = E.results.B.main;
+      const ok = (v) => (v.pass ? `<b class="pass">合格</b>` : `<b class="fail">不合格</b>`);
+      lines.unshift(`<b>事前登録したETFトレンドフォロー</b>（${ymd(E.periods.main[0])}〜${ymd(E.periods.main[1])}）：A 売買両方は${ok(va)}（シャープ ${sh(A.sharpe)}、最大DD ${pct(A.max_dd, false, 0)}）、B 買いのみは${ok(vb)}（シャープ ${sh(Bm.sharpe)}、60/40は ${sh(E.bench.sixty40.main.sharpe)}）。`);
+    }
     $("#rs-verdict").innerHTML = lines.map((x) => `<p>${x}</p>`).join("");
 
     // variants
@@ -375,6 +388,7 @@
     }).join("");
 
     renderPortfolio();
+    renderEtf();
 
     renderCarry();
 
@@ -458,6 +472,49 @@
       ? `<span><i class="dot both"></i>高金利買い・低金利売り</span><span><i class="dot long"></i>円で調達</span>`
       : `<span><i class="dot both"></i>売買両方</span><span><i class="dot long"></i>買いのみ</span>`;
     renderScatter(rows, isCur, T.detail, T.curLabel, (x) => (x[sideKey] === "both" || x[sideKey] === "neutral" ? "both" : "long"));
+  }
+
+  function renderEtf() {
+    $("#etf-card").hidden = !E;
+    if (!E) return;
+    $("#etf-sub").textContent = `事前登録 ${E.prereg ? E.prereg.split(" ")[0] : ""}・${E.offline ? "合成データ（テスト用）" : "実データ"}・米ドル建て`;
+    const chk = (c) => `<li><span>${c.ok ? "✓" : "✗"} ${esc(c.name)}</span><b>${c.name.includes("DD") ? pct(c.value, false, 1) : sh(c.value)} <small>${c.op === ">=" ? "≥" : ">"} ${c.name.includes("DD") ? pct(c.threshold, false, 0) : sh(c.threshold)}</small></b></li>`;
+    $("#etf-verdict").innerHTML = [["A", "A 売買両方"], ["B", "B 買いのみ"]].map(([k, t]) => {
+      const v = E.verdict[k];
+      return `<div class="vd"><h3>${t}<span class="badge ${v.pass ? "ok" : "ng"}">${v.pass ? "合格" : "不合格"}</span></h3><ul>${v.checks.map(chk).join("")}${chk(v.holdout)}</ul></div>`;
+    }).join("");
+    const rowsT = [
+      ["A 売買両方", E.results.A], ["B 買いのみ", E.results.B],
+      ["SPY 買い持ち", E.bench.spy], ["60/40（SPY・IEF）", E.bench.sixty40], ["20本の均等買い持ち", E.bench.ew],
+    ];
+    $("#etf-table").innerHTML = rowsT.map(([t, x], i) => `
+      <div class="v ${i < 2 ? "reg" : ""}">
+        <div class="lab">${t}</div>
+        <div class="m">
+          <div><span>シャープ</span><b class="${cls(x.main.sharpe)}">${sh(x.main.sharpe)}</b></div>
+          <div><span>年率</span><b class="${cls(x.main.cagr)}">${pct(x.main.cagr, true, 1)}</b></div>
+          <div><span>最大DD</span><b>${pct(x.main.max_dd, false, 1)}</b></div>
+          <div><span>2024〜</span><b class="${cls(x.holdout.sharpe)}">${sh(x.holdout.sharpe)}</b></div>
+        </div>
+      </div>`).join("");
+    if (!etfChart) {
+      etfChart = LC.createChart($("#etf-chart"), { ...base, timeScale: { ...base.timeScale, fixRightEdge: true }, handleScroll: false, handleScale: false, rightPriceScale: { borderVisible: false, mode: LC.PriceScaleMode.Logarithmic } });
+      const fmt = { type: "custom", minMove: 0.01, formatter: (v) => v.toFixed(2) };
+      etfLines = ["#338ced", "#e76624", "#00a888"].map((color) => etfChart.addSeries(LC.LineSeries, { color, lineWidth: 2, priceLineVisible: false, priceFormat: fmt }));
+    }
+    etfLines[0].setData(E.results.A.equity);
+    etfLines[1].setData(E.results.B.equity);
+    etfLines[2].setData(E.bench.sixty40.equity);
+    etfChart.timeScale().fitContent();
+    $("#etf-cls").innerHTML = Object.entries(E.results.A.class_contrib).map(([k, v]) => `<div><span>${k}</span><b class="${cls(v)}">${pct(v, true, 0)}</b></div>`).join("");
+    const rb = E.robustness;
+    $("#etf-rob").innerHTML = `<tr><th>シグナル期間</th><th>A シャープ</th><th>A 前半 / 後半</th><th>B シャープ</th></tr>` +
+      rb.lookback.map((x) => `<tr><td>${x.months}か月${x.months === 12 ? "（登録）" : ""}</td><td class="${cls(x.A)}"><b>${sh(x.A)}</b></td><td><small>${sh(x.A_h1)} / ${sh(x.A_h2)}</small></td><td class="${cls(x.B)}">${sh(x.B)}</td></tr>`).join("") +
+      `<tr><td>コスト2倍</td><td><b>${sh(rb.cost2x.A)}</b></td><td></td><td>${sh(rb.cost2x.B)}</td></tr>` +
+      rb.leave_out.map((x) => `<tr><td>${x.class}を除く</td><td><b>${sh(x.A)}</b></td><td></td><td></td></tr>`).join("");
+    const wA = Object.entries(E.results.A.latest.weights).sort((a2, b2) => Math.abs(b2[1]) - Math.abs(a2[1])).slice(0, 8).map(([k, v]) => `${k} ${v > 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(0)}%`).join("・");
+    const wB = Object.entries(E.results.B.latest.weights).sort((a2, b2) => b2[1] - a2[1]).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join("・");
+    $("#etf-note").innerHTML = `最新の判定（${ymd(E.results.A.latest.as_of)}）A：${wA || "なし"}<br>B：${wB || "全額現金"}<br>A の平均グロス ${num(E.results.A.avg_gross, 2)}倍・平均ネット ${num(E.results.A.avg_net, 2)}倍。損益は米ドル建て（円の為替変動を含まない）。寄与は日次超過リターンの単純合計。`;
   }
 
   let cyChart = null, cySeries = null, cyBench = null;

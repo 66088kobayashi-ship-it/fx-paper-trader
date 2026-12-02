@@ -64,6 +64,19 @@
     <div id="rs-verdict" class="verdict"></div>
   </section>
 
+  <section class="card" data-view="research" hidden id="etf-card">
+    <h2>ETFトレンドフォロー <small id="etf-sub"></small></h2>
+    <div class="verdicts" id="etf-verdict"></div>
+    <div class="variants" id="etf-table"></div>
+    <div class="legend"><span><i class="sw s1"></i>A 売買両方</span><span><i class="sw s2"></i>B 買いのみ</span><span><i class="sw s3"></i>60/40</span></div>
+    <div id="etf-chart" class="chart small"></div>
+    <h3 class="sub">資産クラス別の寄与（A・主期間）</h3>
+    <div class="decomp five" id="etf-cls"></div>
+    <h3 class="sub">事後の頑健性確認（合否には使わない）</h3>
+    <table class="pairs" id="etf-rob"></table>
+    <p class="note" id="etf-note"></p>
+  </section>
+
   <section class="card" data-view="research" hidden>
     <h2>ルール別の成績 <small>シャープレシオで比較（リスクの大きさに左右されない）</small></h2>
     <div id="rs-variants" class="variants"></div>
