@@ -32,7 +32,7 @@ jobs:
 
       - run: pip install -r requirements.txt
 
-      - run: python research_past.py ${{ inputs.mode == 'check' && '--check' || '' }}
+      - run: python -u research_past.py ${{ inputs.mode == 'check' && '--check' || '' }}
 
       - name: Commit result
         if: inputs.mode == 'run'

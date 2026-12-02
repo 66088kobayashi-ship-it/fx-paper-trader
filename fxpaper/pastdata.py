@@ -27,18 +27,21 @@ ASSETS = {
 YAHOO = {"SPX": "^GSPC", "N225": "^N225", "FTSE": "^FTSE", "HSI": "^HSI", "DAX": "^GDAXI"}
 
 
-def _get(url: str, retries: int = 3) -> str:
+def _get(url: str, retries: int = 2, params: dict | None = None) -> str:
     import requests
 
     last = None
     for i in range(retries):
+        t0 = time.time()
         try:
-            r = requests.get(url, timeout=60, headers={"User-Agent": "fx-paper-trader research"})
+            r = requests.get(url, params=params, timeout=(10, 40), headers={"User-Agent": "Mozilla/5.0 (fx-paper-trader research)"})
             r.raise_for_status()
+            print(f"[past]     GET {url[:80]} ok {time.time() - t0:.1f}s", flush=True)
             return r.text
         except Exception as e:
             last = e
-            time.sleep(4 * (i + 1))
+            print(f"[past]     GET {url[:80]} failed {time.time() - t0:.1f}s {e!r}"[:200], flush=True)
+            time.sleep(3)
     raise RuntimeError(f"GET {url} failed: {last!r}")
 
 
@@ -54,7 +57,7 @@ def yahoo(symbol: str) -> pd.Series:
     import yfinance as yf
 
     last = None
-    for i in range(3):
+    for i in range(2):
         try:
             h = yf.Ticker(symbol).history(start="1950-01-01", end="2007-01-10", interval="1d", auto_adjust=False, actions=False)
             h = h.dropna(subset=["Close"])
@@ -66,6 +69,36 @@ def yahoo(symbol: str) -> pd.Series:
             last = e
             time.sleep(4 * (i + 1))
     raise RuntimeError(f"yahoo {symbol}: {last!r}")
+
+
+BIS_FX = {"JPY": "JP", "DEM": "DE", "EUR": "XM", "GBP": "GB", "CHF": "CH", "CAD": "CA", "AUD": "AU"}
+
+
+def bis_fx() -> dict[str, pd.Series]:
+    """Fallback FX source: BIS daily bilateral rates (national currency per USD)."""
+    from .carry import _parse_bis_csv
+
+    areas = "+".join(BIS_FX.values())
+    tries = [
+        (f"https://stats.bis.org/api/v1/data/WS_XRU/D.{areas}..A/all", {"startPeriod": "1971-01-01", "endPeriod": "2007-01-31", "format": "csv"}),
+        (f"https://stats.bis.org/api/v1/data/WS_XRU_D/D.{areas}..A/all", {"startPeriod": "1971-01-01", "endPeriod": "2007-01-31", "format": "csv"}),
+    ]
+    err = None
+    for url, params in tries:
+        try:
+            long = _parse_bis_csv(_get(url, params=params))
+            long["rate"] = long["rate"] * 100.0  # undo the /100 applied for policy rates
+            out = {}
+            for ccy, area in BIS_FX.items():
+                s = long[long["area"] == area].set_index("date")["rate"].sort_index()
+                s = s[~s.index.duplicated(keep="last")]
+                if len(s):
+                    out[ccy] = s
+            if out:
+                return out
+        except Exception as e:
+            err = e
+    raise RuntimeError(f"BIS FX failed: {err!r}")
 
 
 def shiller_yield() -> pd.Series:
@@ -99,13 +132,47 @@ def build(check_only: bool = False) -> tuple[pd.DataFrame, pd.Series, dict]:
             info[key] = {"first": s.index[0], "last": s.index[-1], "n": int(len(s))}
         except Exception as e:
             info[key] = {"error": str(e)[:200]}
-            print(f"[past] {key}: FAILED {e!r}"[:300])
+            print(f"[past] {key}: FAILED {e!r}"[:300], flush=True)
 
     for k, sym in YAHOO.items():
+        print(f"[past] fetching {k} ({sym})", flush=True)
         attempt(k, yahoo, sym)
-    for sid in ["DGS10", "DGS5", "DEXJPUS", "DEXGEUS", "DEXUSEU", "DEXUSUK", "DEXSZUS", "DEXCAUS", "DEXUSAL", "DCOILWTICO", "DTB3"]:
-        attempt(sid, fred, sid)
+    print("[past] fetching SHILLER", flush=True)
     attempt("SHILLER", shiller_yield)
+    print("[past] probing FRED (DGS10)", flush=True)
+    attempt("DGS10", fred, "DGS10")
+    fred_ok = "DGS10" in raw
+    if fred_ok:
+        for sid in ["DGS5", "DEXJPUS", "DEXGEUS", "DEXUSEU", "DEXUSUK", "DEXSZUS", "DEXCAUS", "DEXUSAL", "DCOILWTICO", "DTB3"]:
+            print(f"[past] fetching FRED {sid}", flush=True)
+            attempt(sid, fred, sid)
+    else:
+        print("[past] FRED unavailable -> fallbacks: yields ^TNX/^FVX, T-bill ^IRX, FX from BIS, oil dropped", flush=True)
+        info["fallback"] = "FRED unavailable: Yahoo ^TNX/^FVX/^IRX, BIS WS_XRU FX, WTI dropped"
+        for sid, sym in (("DGS10", "^TNX"), ("DGS5", "^FVX"), ("DTB3", "^IRX")):
+            attempt(sid, yahoo, sym)
+            if sid in info:
+                info[sid]["source"] = sym
+        try:
+            fx = bis_fx()
+            conv = {"JPY": "DEXJPUS", "CHF": "DEXSZUS", "CAD": "DEXCAUS"}  # per-USD, same as FRED
+            for ccy, sid in conv.items():
+                if ccy in fx:
+                    raw[sid] = fx[ccy]
+            if "DEM" in fx:
+                raw["DEXGEUS"] = fx["DEM"]
+            if "EUR" in fx:
+                raw["DEXUSEU"] = 1.0 / fx["EUR"]          # FRED convention: USD per EUR
+            if "GBP" in fx:
+                raw["DEXUSUK"] = 1.0 / fx["GBP"]          # USD per GBP
+            if "AUD" in fx:
+                raw["DEXUSAL"] = 1.0 / fx["AUD"]          # USD per AUD
+            for sid in ("DEXJPUS", "DEXSZUS", "DEXCAUS", "DEXGEUS", "DEXUSEU", "DEXUSUK", "DEXUSAL"):
+                if sid in raw:
+                    info[sid] = {"first": raw[sid].index[0], "last": raw[sid].index[-1], "n": int(len(raw[sid])), "source": "BIS"}
+        except Exception as e:
+            info["BIS_FX"] = {"error": str(e)[:200]}
+            print(f"[past] BIS FX failed {e!r}"[:300], flush=True)
     if "DTB3" not in raw:
         try:
             import yfinance as yf
