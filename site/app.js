@@ -31,6 +31,7 @@
   let R = null;
   let E = null;
   let etfChart = null, etfLines = null;
+  let EP = null, epChart = null, epLines = null;
   let rs = { lb: null, side: null, sel: null, target: "usdjpy" };
   let pfChart = null, pfSeries = null;
 
@@ -268,6 +269,7 @@
     const research = mode === "research";
     document.querySelectorAll("[data-view]").forEach((el) => (el.hidden = (el.dataset.view === "research") !== research));
     if (research) return renderResearch();
+    renderEtfPaper();
     const S = D[mode];
     renderPosition(S);
     renderKpis(S);
@@ -479,16 +481,17 @@
     if (!E) return;
     $("#etf-sub").textContent = `事前登録 ${E.prereg ? E.prereg.split(" ")[0] : ""}・${E.offline ? "合成データ（テスト用）" : "実データ"}・米ドル建て`;
     const chk = (c) => `<li><span>${c.ok ? "✓" : "✗"} ${esc(c.name)}</span><b>${c.name.includes("DD") ? pct(c.value, false, 1) : sh(c.value)} <small>${c.op === ">=" ? "≥" : ">"} ${c.name.includes("DD") ? pct(c.threshold, false, 0) : sh(c.threshold)}</small></b></li>`;
-    $("#etf-verdict").innerHTML = [["A", "A 売買両方"], ["B", "B 買いのみ"]].map(([k, t]) => {
+    $("#etf-verdict").innerHTML = [["A", "v1 A 売買両方"], ["B", "v1 B 買いのみ"], ["v2", "v2 60/40 80%＋A 20%（主期間は既知）"]].filter(([k]) => E.verdict[k]).map(([k, t]) => {
       const v = E.verdict[k];
-      return `<div class="vd"><h3>${t}<span class="badge ${v.pass ? "ok" : "ng"}">${v.pass ? "合格" : "不合格"}</span></h3><ul>${v.checks.map(chk).join("")}${chk(v.holdout)}</ul></div>`;
+      return `<div class="vd ${k === "v2" ? "wide" : ""}"><h3>${t}<span class="badge ${v.pass ? "ok" : "ng"}">${v.pass ? "合格" : "不合格"}</span></h3><ul>${v.checks.map(chk).join("")}${chk(v.holdout)}</ul></div>`;
     }).join("");
     const rowsT = [
       ["A 売買両方", E.results.A], ["B 買いのみ", E.results.B],
+      ...(E.blend ? [["v2 ブレンド（60/40 80%＋A 20%）", E.blend.result]] : []),
       ["SPY 買い持ち", E.bench.spy], ["60/40（SPY・IEF）", E.bench.sixty40], ["20本の均等買い持ち", E.bench.ew],
     ];
     $("#etf-table").innerHTML = rowsT.map(([t, x], i) => `
-      <div class="v ${i < 2 ? "reg" : ""}">
+      <div class="v ${i < (E.blend ? 3 : 2) ? "reg" : ""}">
         <div class="lab">${t}</div>
         <div class="m">
           <div><span>シャープ</span><b class="${cls(x.main.sharpe)}">${sh(x.main.sharpe)}</b></div>
@@ -503,7 +506,7 @@
       etfLines = ["#338ced", "#e76624", "#00a888"].map((color) => etfChart.addSeries(LC.LineSeries, { color, lineWidth: 2, priceLineVisible: false, priceFormat: fmt }));
     }
     etfLines[0].setData(E.results.A.equity);
-    etfLines[1].setData(E.results.B.equity);
+    etfLines[1].setData(E.blend ? E.blend.result.equity : E.results.B.equity);
     etfLines[2].setData(E.bench.sixty40.equity);
     etfChart.timeScale().fitContent();
     $("#etf-cls").innerHTML = Object.entries(E.results.A.class_contrib).map(([k, v]) => `<div><span>${k}</span><b class="${cls(v)}">${pct(v, true, 0)}</b></div>`).join("");
@@ -512,9 +515,59 @@
       rb.lookback.map((x) => `<tr><td>${x.months}か月${x.months === 12 ? "（登録）" : ""}</td><td class="${cls(x.A)}"><b>${sh(x.A)}</b></td><td><small>${sh(x.A_h1)} / ${sh(x.A_h2)}</small></td><td class="${cls(x.B)}">${sh(x.B)}</td></tr>`).join("") +
       `<tr><td>コスト2倍</td><td><b>${sh(rb.cost2x.A)}</b></td><td></td><td>${sh(rb.cost2x.B)}</td></tr>` +
       rb.leave_out.map((x) => `<tr><td>${x.class}を除く</td><td><b>${sh(x.A)}</b></td><td></td><td></td></tr>`).join("");
+    $("#etf-blend").innerHTML = E.blend
+      ? `<tr><th>Aの比率</th><th>シャープ</th><th>前半 / 後半</th><th>最大DD</th><th>2024〜</th></tr>` +
+        `<tr><td>0%（60/40）</td><td><b>${sh(E.bench.sixty40.main.sharpe)}</b></td><td><small>${sh(E.bench.sixty40.h1.sharpe)} / ${sh(E.bench.sixty40.h2.sharpe)}</small></td><td>${pct(E.bench.sixty40.main.max_dd, false, 1)}</td><td>${sh(E.bench.sixty40.holdout.sharpe)}</td></tr>` +
+        E.blend.posthoc.map((x) => `<tr><td>${Math.round(x.a_share * 100)}%${Math.abs(x.a_share - E.blend.a_share) < 1e-9 ? "（登録）" : ""}</td><td><b>${sh(x.main)}</b></td><td><small>${sh(x.h1)} / ${sh(x.h2)}</small></td><td>${pct(x.dd, false, 1)}</td><td>${sh(x.holdout)}</td></tr>`).join("")
+      : "";
     const wA = Object.entries(E.results.A.latest.weights).sort((a2, b2) => Math.abs(b2[1]) - Math.abs(a2[1])).slice(0, 8).map(([k, v]) => `${k} ${v > 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(0)}%`).join("・");
     const wB = Object.entries(E.results.B.latest.weights).sort((a2, b2) => b2[1] - a2[1]).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join("・");
-    $("#etf-note").innerHTML = `最新の判定（${ymd(E.results.A.latest.as_of)}）A：${wA || "なし"}<br>B：${wB || "全額現金"}<br>A の平均グロス ${num(E.results.A.avg_gross, 2)}倍・平均ネット ${num(E.results.A.avg_net, 2)}倍。損益は米ドル建て（円の為替変動を含まない）。寄与は日次超過リターンの単純合計。`;
+    $("#etf-note").innerHTML = `${E.blend ? `A と 60/40 の日次相関 ${sh(E.blend.corr_a_6040)}。` : ""}最新の判定（${ymd(E.results.A.latest.as_of)}）A：${wA || "なし"}<br>B：${wB || "全額現金"}<br>A の平均グロス ${num(E.results.A.avg_gross, 2)}倍・平均ネット ${num(E.results.A.avg_net, 2)}倍。損益は米ドル建て（円の為替変動を含まない）。寄与は日次超過リターンの単純合計。`;
+  }
+
+  async function loadEtfPaper() {
+    try {
+      const r = await fetch(`research/etf_paper.json?t=${Date.now()}`, { cache: "no-store" });
+      EP = r.ok ? await r.json() : null;
+    } catch (_) {
+      EP = null;
+    }
+  }
+
+  function renderEtfPaper() {
+    const card = $("#etfp-card");
+    card.hidden = mode !== "paper";
+    if (card.hidden) return;
+    if (!EP || !EP.nav || EP.nav.length < 2) {
+      $("#etfp-sub").textContent = "60/40 80%＋トレンド 20%";
+      $("#etfp-kpis").innerHTML = "";
+      $("#etfp-chart").style.display = "none";
+      $("#etfp-lg").style.display = "none";
+      $("#etfp-note").innerHTML = `2026/12/02 の米国市場の終値から記録を開始します（初回の記録は日本時間 12/3 朝 7:41 ごろ）。評価は 2027/12/31 と 2028/12/31。事前登録の撤退基準：2年時点でシャープが 60/40 より 0.2 以上低い、または最大DDが 60/40 より深い。`;
+      return;
+    }
+    const S2 = EP.summary;
+    $("#etfp-chart").style.display = "";
+    $("#etfp-lg").style.display = "";
+    $("#etfp-sub").textContent = `${ymd(EP.start)}〜${ymd(EP.last_date)}・${EP.days}営業日`;
+    const diff = S2.blend.ret - S2.sixty40.ret;
+    $("#etfp-kpis").innerHTML = [
+      kpi("v2 ブレンド", pct(S2.blend.ret, true, 2), cls(S2.blend.ret), `最大DD ${pct(S2.blend.max_dd, false, 1)}`),
+      kpi("60/40", pct(S2.sixty40.ret, true, 2), cls(S2.sixty40.ret), `最大DD ${pct(S2.sixty40.max_dd, false, 1)}`),
+      kpi("差（ブレンド − 60/40）", pct(diff, true, 2), cls(diff), "短期の差に意味はない"),
+      kpi("トレンド部分（A）単体", pct(S2.a.ret, true, 2), cls(S2.a.ret), `最大DD ${pct(S2.a.max_dd, false, 1)}`),
+    ].join("");
+    if (!epChart) {
+      epChart = LC.createChart($("#etfp-chart"), { ...base, timeScale: { ...base.timeScale, fixRightEdge: true }, handleScroll: false, handleScale: false });
+      const fmt = { type: "custom", minMove: 0.0001, formatter: (v) => v.toFixed(3) };
+      epLines = ["#e76624", "#00a888"].map((color) => epChart.addSeries(LC.LineSeries, { color, lineWidth: 2, priceLineVisible: false, priceFormat: fmt }));
+    }
+    epLines[0].setData(EP.nav.map((x) => ({ time: x.time, value: x.blend })));
+    epLines[1].setData(EP.nav.map((x) => ({ time: x.time, value: x.sixty40 })));
+    epChart.timeScale().fitContent();
+    const w = Object.entries(EP.current_a.weights || {}).sort((a2, b2) => Math.abs(b2[1]) - Math.abs(a2[1])).slice(0, 10)
+      .map(([k, v]) => `${k} ${v > 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(0)}%`).join("・");
+    $("#etfp-note").innerHTML = `トレンド部分（A）の比率（${ymd(EP.current_a.signal_date)} 判定）：${w || "なし"}。ブレンド全体ではこの20%分。米ドル建て。評価は ${EP.next_review.map(ymd).join(" と ")}、事前登録の撤退基準：2年時点でシャープが 60/40 より 0.2 以上低い、または最大DDが 60/40 より深い。`;
   }
 
   let cyChart = null, cySeries = null, cyBench = null;
@@ -630,6 +683,7 @@
       if (first) $("#updated").textContent = "データの読み込みに失敗しました（" + e.message + "）";
       return;
     }
+    await loadEtfPaper();
     candle.setData(D.candles);
     smaSeries.setData(D.sma);
     renderRules();

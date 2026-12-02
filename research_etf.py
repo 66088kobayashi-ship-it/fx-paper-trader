@@ -24,6 +24,7 @@ from fxpaper import tsmom as TS
 ROOT = Path(__file__).resolve().parent
 MAIN = ("2007-01-01", "2023-12-31")
 HOLDOUT_START = "2024-01-01"
+BLEND_A = 0.20  # v2 pre-registered: 80% 60/40 + 20% A
 
 
 def r(x, n=4):
@@ -34,9 +35,9 @@ def rr(d: dict) -> dict:
     return {k: (r(v) if isinstance(v, float) else v) for k, v in d.items()}
 
 
-def synthetic(seed: int = 5) -> tuple[pd.DataFrame, pd.Series]:
+def synthetic(seed: int = 5, end: str = "2026-12-01") -> tuple[pd.DataFrame, pd.Series]:
     rng = np.random.default_rng(seed)
-    idx = pd.bdate_range("2003-01-01", "2026-12-01")
+    idx = pd.bdate_range("2003-01-01", end)
     vols = {"株式": 0.18, "債券": 0.07, "商品": 0.25, "通貨": 0.08, "不動産": 0.22}
     first = {"EMB": "2007-12-19", "UUP": "2007-02-20", "FXY": "2007-02-13", "FXA": "2006-06-26", "DBA": "2007-01-05",
              "DBC": "2006-02-06", "USO": "2006-04-10", "SLV": "2006-04-28", "FXE": "2005-12-12", "GLD": "2004-11-18", "VNQ": "2004-09-29"}
@@ -88,9 +89,14 @@ def main() -> int:
     main_idx = px.index[(px.index >= MAIN[0]) & (px.index <= MAIN[1])]
     split = main_idx[len(main_idx) // 2]
 
-    def evaluate(targets: pd.DataFrame, cost=TS.COST_BPS) -> dict:
-        full = TS.simulate(px, rf_d, targets, MAIN[0], end, cost_bps=cost)
-        ret, rf = full["ret"], full["rf"]
+    def evaluate(targets: pd.DataFrame | None = None, cost=TS.COST_BPS, ret_override: pd.Series | None = None) -> dict:
+        if ret_override is not None:
+            ret = ret_override
+            rf = rf_d.reindex(ret.index)
+            full = {"ret": ret, "rf": rf}
+        else:
+            full = TS.simulate(px, rf_d, targets, MAIN[0], end, cost_bps=cost)
+            ret, rf = full["ret"], full["rf"]
         m = (ret.index <= MAIN[1])
         h1 = m & (ret.index < split)
         h2 = m & (ret.index >= split)
@@ -105,10 +111,12 @@ def main() -> int:
         return out
 
     res = {}
+    rets = {}
     for mode in ("A", "B"):
         tw = TS.weights_path(px, rf_d, mode)
         ev = evaluate(tw)
         full = ev.pop("_full")
+        rets[mode] = full["ret"]
         m = full["ret"].index <= MAIN[1]
         leg = full["leg"][m]
         cls_contrib = {c: r(leg[[s for s in px.columns if TS.UNIVERSE[s] == c]].sum(axis=1).sum()) for c in TS.CLASSES}
@@ -128,8 +136,18 @@ def main() -> int:
     for key, spec in (("spy", {"SPY": 1.0}), ("sixty40", {"SPY": 0.6, "IEF": 0.4}), ("ew", "ew")):
         ev = evaluate(TS.fixed_weights(px, spec))
         full = ev.pop("_full")
+        rets[key] = full["ret"]
         ev["equity"] = weekly(full["ret"])
         benches[key] = ev
+
+    # ---- v2: 80% 60/40 + 20% A (pre-registered after v1; main period already seen)
+    def blend(x: float) -> pd.Series:
+        return (1 - x) * rets["sixty40"] + x * rets["A"]
+
+    bl = evaluate(ret_override=blend(BLEND_A))
+    bl.pop("_full")
+    bl["equity"] = weekly(blend(BLEND_A))
+    s6 = benches["sixty40"]
 
     # ---- pre-registered verdict (main period)
     A, B, b6040 = res["A"]["main"], res["B"]["main"], benches["sixty40"]["main"]
@@ -153,6 +171,23 @@ def main() -> int:
         "A": {"pass": all(c["ok"] for c in va), "checks": va, "holdout": vh["A"]},
         "B": {"pass": all(c["ok"] for c in vb), "checks": vb, "holdout": vh["B"]},
     }
+    sp = lambda d: d["sharpe"]  # noqa: E731
+    v2c = [
+        chk("シャープ ≥ 60/40 + 0.05", sp(bl["main"]), ">=", r(sp(s6["main"]) + 0.05)),
+        chk("最大DD が 60/40 より3pt以上浅い", bl["main"]["max_dd"], ">=", r(s6["main"]["max_dd"] + 0.03)),
+        chk("前半シャープ ≥ 60/40", sp(bl["h1"]), ">=", sp(s6["h1"])),
+        chk("後半シャープ ≥ 60/40", sp(bl["h2"]), ">=", sp(s6["h2"])),
+    ]
+    verdict["v2"] = {
+        "pass": all(c["ok"] for c in v2c),
+        "checks": v2c,
+        "holdout": chk("最終確認期間 ≥ 60/40 − 0.10", sp(bl["holdout"]), ">=", r(sp(s6["holdout"]) - 0.10)),
+    }
+    blend_posthoc = []
+    for x in (0.1, 0.2, 0.3, 0.5):
+        e2 = evaluate(ret_override=blend(x))
+        blend_posthoc.append({"a_share": x, "main": e2["main"]["sharpe"], "dd": e2["main"]["max_dd"], "h1": e2["h1"]["sharpe"], "h2": e2["h2"]["sharpe"], "holdout": e2["holdout"]["sharpe"]})
+    a_6040_corr = r(rets["A"].corr(rets["sixty40"]))
 
     # ---- post-hoc robustness (not used for the verdict)
     rob = {"lookback": [], "cost2x": {}, "leave_out": []}
@@ -180,6 +215,7 @@ def main() -> int:
         "bench": benches,
         "verdict": verdict,
         "robustness": rob,
+        "blend": {"a_share": BLEND_A, "result": bl, "posthoc": blend_posthoc, "corr_a_6040": a_6040_corr},
         "runtime_s": round(time.time() - t0, 1),
     }
     path = Path(a.out)
@@ -196,6 +232,9 @@ def main() -> int:
     for k, b in benches.items():
         print(f"[etf] bench {k}: main sharpe {b['main']['sharpe']} cagr {b['main']['cagr']} dd {b['main']['max_dd']} | holdout {b['holdout']['sharpe']}")
     print(f"[etf] robustness {json.dumps(rob, ensure_ascii=False)}")
+    print(f"[etf] v2 blend: main {bl['main']['sharpe']} dd {bl['main']['max_dd']} h1 {bl['h1']['sharpe']} h2 {bl['h2']['sharpe']} holdout {bl['holdout']['sharpe']} | 60/40 main {s6['main']['sharpe']} dd {s6['main']['max_dd']} h1 {s6['h1']['sharpe']} h2 {s6['h2']['sharpe']} holdout {s6['holdout']['sharpe']} | corr(A,60/40) {a_6040_corr}")
+    print(f"[etf] v2 verdict {'PASS' if verdict['v2']['pass'] else 'FAIL'} {[(c['name'], c['value'], c['threshold'], c['ok']) for c in v2c]}; holdout {verdict['v2']['holdout']}")
+    print(f"[etf] v2 post-hoc {blend_posthoc}")
     return 0
 
 

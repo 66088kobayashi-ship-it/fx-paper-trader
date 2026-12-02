@@ -62,6 +62,10 @@ GitHub Actions (毎時)
 
 `PREREGISTRATION.md` にルール・期間・合格基準を**検証前に**固定してから `research_etf.py` を実行した。ルールを変えるときは v2 として新しく登録し、v1 の結果は残す。
 
+### v2（60/40 80%＋A 20%）のフォワード
+
+`paper_etf.py` が平日の米国市場終了後（`etf-paper` ワークフロー、日本時間 朝7:41ごろ）に、月末に決めたAの比率を記録し、ブレンドと60/40の基準価額を積み上げる（追記のみ）。開始は 2026-12-02 の終値、評価は 2027-12-31 と 2028-12-31。結果はペーパータブの下に表示。
+
 ## 日銀の金利表の更新
 
 日銀が政策金利を変えたら `rates/boj_policy_rate.csv` に1行追加して push してください。戦略パラメータではないので、ペーパー口座はリセットされません。
@@ -90,7 +94,8 @@ fxpaper/report.py      dashboard.json 生成
 fxpaper/rates.py       金利差（スワップ）
 fxpaper/carry.py       キャリー戦略（BIS政策金利・通貨バスケット）
 research.py            検証（パラメータ総当たり）
-research_etf.py        ETFトレンドフォローの事前登録検証
+research_etf.py        ETFトレンドフォローの事前登録検証（v1・v2）
+paper_etf.py           v2 のフォワード（ペーパー）運用
 fxpaper/tsmom.py       ETFトレンドフォローのエンジン
 rates/                 日銀政策金利の履歴
 site/                  ダッシュボード（Lightweight Charts v5.3.0 同梱）
