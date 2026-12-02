@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17">
+<meta name="robots" content="noindex">
+<title>USD/JPY ペーパートレード · fx_mom_v1</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f17'/%3E%3Cpath d='M5 22l7-7 5 4 10-11' stroke='%2322c55e' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="row">
+    <div>
+      <div class="sym">USD/JPY <span class="tag" id="strat">fx_mom_v1</span></div>
+      <div class="meta" id="updated">読み込み中…</div>
+    </div>
+    <div class="quote">
+      <div class="px" id="px">—</div>
+      <div class="chg" id="chg">&nbsp;</div>
+    </div>
+  </div>
+  <div class="stale" id="stale" hidden></div>
+  <nav class="seg" role="tablist">
+    <button data-mode="paper" role="tab">ペーパー（フォワード）</button>
+    <button data-mode="backtest" role="tab">バックテスト</button>
+  </nav>
+</header>
+
+<main>
+  <section class="card pos" id="pos"></section>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="card chart-card">
+    <div class="chart-head">
+      <div class="legend">
+        <span><i class="sw sma"></i>SMA<span id="lg-sma">200</span></span>
+        <span><i class="sw stop"></i>トレーリングストップ</span>
+      </div>
+      <div class="ranges" id="ranges">
+        <button data-r="3">3M</button><button data-r="6">6M</button><button data-r="12">1Y</button><button data-r="36">3Y</button><button data-r="0">全</button>
+      </div>
+    </div>
+    <div id="price-chart" class="chart"></div>
+  </section>
+
+  <section class="card">
+    <h2>資産推移 <small id="eq-sub"></small></h2>
+    <div id="equity-chart" class="chart small"></div>
+    <div class="empty" id="eq-empty" hidden>まだ確定した足がありません。最初の日足確定後に表示されます。</div>
+  </section>
+
+  <section class="card">
+    <h2>トレード履歴 <small id="tr-sub"></small></h2>
+    <ul class="trades" id="trades"></ul>
+    <button class="more" id="more" hidden>さらに表示</button>
+  </section>
+
+  <section class="card rules">
+    <h2>ルール</h2>
+    <ul id="rules"></ul>
+  </section>
+</main>
+
+<footer>
+  <p>仮想売買（ペーパートレード）の記録です。実際の取引・投資助言ではありません。スワップポイントは未計上。</p>
+  <p>Charts by <a href="https://www.tradingview.com/" rel="noopener" target="_blank">TradingView</a> Lightweight Charts™ · Data: Yahoo Finance via yfinance</p>
+</footer>
+
+<script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+name: update
+
+on:
+  schedule:
+    - cron: "7 * * * *" # hourly (UTC). Signals use completed daily bars only.
+  workflow_dispatch:
+    inputs:
+      reset_paper:
+        description: "Restart the forward paper account (required after changing config.json params)"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - "fxpaper/**"
+      - "site/**"
+      - "run.py"
+      - "config.json"
+      - "requirements.txt"
+      - "tests/**"
+      - ".github/workflows/update.yml"
+
+concurrency:
+  group: fx-paper
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Tests
+        if: github.event_name != 'schedule'
+        run: python -m pytest -q
+
+      - name: Run engine
+        run: python run.py ${{ inputs.reset_paper && '--reset-paper' || '' }}
+
+      - name: Commit paper state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state/
+          if git diff --cached --quiet; then
+            echo "state unchanged"
+          else
+            git commit -m "paper: $(jq -r .last_bar state/paper_state.json) [skip ci]"
+            git pull --rebase --autostash
+            git push
+          fi
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: update
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

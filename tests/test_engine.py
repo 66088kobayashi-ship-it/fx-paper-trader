@@ -1,0 +1,124 @@
+import json
+import math
+from datetime import datetime, timezone
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from fxpaper import data as D
+from fxpaper.strategy import Params, new_state, prepare, process_bar, run, bars_from
+
+
+def synthetic(n=2500, seed=1):
+    rng = np.random.default_rng(seed)
+    dates = pd.bdate_range("2010-01-01", periods=n).strftime("%Y-%m-%d")
+    drift = np.repeat(rng.normal(0, 0.0008, n // 100 + 1), 100)[:n]
+    close = 100 * np.exp(np.cumsum(drift + rng.normal(0, 0.005, n)))
+    open_ = np.concatenate([[close[0]], close[:-1]]) * np.exp(rng.normal(0, 0.001, n))
+    high = np.maximum(open_, close) * (1 + np.abs(rng.normal(0, 0.003, n)))
+    low = np.minimum(open_, close) * (1 - np.abs(rng.normal(0, 0.003, n)))
+    return pd.DataFrame({"date": dates, "open": open_, "high": high, "low": low, "close": close})
+
+
+@pytest.fixture(params=[20, 0], ids=["breakout20", "trend_only"])
+def params(request):
+    return Params(breakout_lookback=request.param)
+
+
+def test_trades_happen(params):
+    s = run(prepare(synthetic(), params), params)
+    assert len(s["trades"]) > 10
+    assert {t["dir"] for t in s["trades"]} == {"long", "short"}
+
+
+def test_incremental_equals_batch(params):
+    """Paper mode (state saved/loaded between runs) must equal one continuous run."""
+    df = prepare(synthetic(), params)
+    batch = run(df, params)
+
+    s = new_state(params, start=df["date"].iloc[0])
+    for chunk in np.array_split(np.arange(len(df)), 37):
+        run(df.iloc[chunk], params, s)
+        s = json.loads(json.dumps(s))  # persist round-trip
+    assert json.dumps(s, sort_keys=True) == json.dumps(json.loads(json.dumps(batch)), sort_keys=True)
+
+
+def test_no_lookahead(params):
+    """Results up to bar k must not change when future bars are appended."""
+    raw = synthetic()
+    full = run(prepare(raw, params), params)
+    for k in (600, 1300, 2100):
+        part = run(prepare(raw.iloc[:k], params), params)
+        assert part["equity"] == full["equity"][:k]
+        closed = [t for t in full["trades"] if t["exit_date"] <= raw["date"].iloc[k - 1]]
+        assert part["trades"] == closed
+
+
+def test_trailing_stop_only_tightens(params):
+    s = new_state(params)
+    prev = {}
+    for b in bars_from(prepare(synthetic(), params)):
+        process_bar(s, b, params)
+        pos = s["position"]
+        if pos:
+            if pos["id"] in prev:
+                if pos["dir"] == 1:
+                    assert pos["stop"] >= prev[pos["id"]] - 1e-12
+                else:
+                    assert pos["stop"] <= prev[pos["id"]] + 1e-12
+            prev[pos["id"]] = pos["stop"]
+
+
+def test_risk_sizing_and_leverage_cap(params):
+    s = run(prepare(synthetic(), params), params)
+    for t in s["trades"]:
+        assert t["units"] % params.lot_size == 0
+        assert t["units"] * t["entry_price"] <= params.max_leverage * 3 * params.initial_capital
+    # the stop only tightens, so without big gaps a stop-out never loses much more than 1R
+    stops = [t for t in s["trades"] if t["reason"] == "stop"]
+    assert stops and all(t["r"] > -1.2 for t in stops)
+
+
+def test_spread_cost_is_charged():
+    p = Params(spread_pips=1.0, stop_slippage_pips=0.0)
+    s = new_state(p)
+    s["position"] = {"id": 1, "dir": 1, "units": 10000, "signal_date": "x", "entry_date": "2020-01-01",
+                     "entry_price": 100.005, "init_stop": 90, "stop": 90, "extreme": 100, "risk_jpy": 1e5, "bars": 0}
+    s["pending"] = {"type": "exit", "reason": "trend", "signal_date": "x"}
+    process_bar(s, {"date": "2020-01-02", "open": 100.0, "high": 100.1, "low": 99.9, "close": 100.0,
+                    "sma": math.nan, "atr": math.nan, "hh": math.nan, "ll": math.nan}, p)
+    assert s["trades"][0]["pnl"] == pytest.approx(-10000 * 0.01)  # 1 pip round trip
+
+
+def test_gap_through_stop_fills_at_open():
+    p = Params(spread_pips=0.0, stop_slippage_pips=0.0)
+    s = new_state(p)
+    s["position"] = {"id": 1, "dir": 1, "units": 1000, "signal_date": "x", "entry_date": "2020-01-01",
+                     "entry_price": 100.0, "init_stop": 99.0, "stop": 99.0, "extreme": 100, "risk_jpy": 1000, "bars": 1}
+    process_bar(s, {"date": "2020-01-02", "open": 98.0, "high": 98.5, "low": 97.5, "close": 98.2,
+                    "sma": math.nan, "atr": math.nan, "hh": math.nan, "ll": math.nan}, p)
+    assert s["trades"][0]["exit_price"] == 98.0 and s["trades"][0]["reason"] == "stop"
+
+
+def test_rejects_out_of_order_bar():
+    p = Params()
+    s = new_state(p)
+    b = {"date": "2020-01-02", "open": 1, "high": 1, "low": 1, "close": 1, "sma": math.nan, "atr": math.nan, "hh": math.nan, "ll": math.nan}
+    process_bar(s, b, p)
+    with pytest.raises(ValueError):
+        process_bar(s, b, p)
+
+
+def test_split_complete_uses_exchange_date():
+    df = pd.DataFrame({"date": ["2026-12-01", "2026-12-02"], "open": [1, 1], "high": [1, 1], "low": [1, 1], "close": [1, 1]})
+    # 23:30 UTC on Dec 1 = 23:30 London (winter): Dec 1 bar still forming
+    c, f = D.split_complete(df, "Europe/London", datetime(2026, 12, 1, 23, 30, tzinfo=timezone.utc))
+    assert list(c["date"]) == [] and f["date"] == "2026-12-01"
+    c, f = D.split_complete(df, "Europe/London", datetime(2026, 12, 2, 0, 30, tzinfo=timezone.utc))
+    assert list(c["date"]) == ["2026-12-01"] and f["date"] == "2026-12-02"
+
+
+def test_params_reject_unknown_keys():
+    with pytest.raises(ValueError):
+        Params.from_config({"strategy": {"sma_perod": 100}})

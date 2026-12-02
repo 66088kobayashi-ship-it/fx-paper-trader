@@ -1,0 +1,26 @@
+{
+  "symbol": "USDJPY=X",
+  "data_start": "2003-01-01",
+  "backtest_start": "2010-01-01",
+  "paper_start": "auto",
+  "strategy": {
+    "name": "fx_mom_v1",
+    "sma_period": 200,
+    "atr_period": 14,
+    "atr_mult": 3.0,
+    "breakout_lookback": 20,
+    "allow_short": true,
+    "exit_on_trend_flip": true
+  },
+  "account": {
+    "initial_capital": 1000000,
+    "risk_per_trade": 0.01,
+    "max_leverage": 10,
+    "lot_size": 1000
+  },
+  "costs": {
+    "pip": 0.01,
+    "spread_pips": 0.3,
+    "stop_slippage_pips": 0.2
+  }
+}
