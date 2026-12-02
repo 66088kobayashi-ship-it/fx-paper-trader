@@ -55,7 +55,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "state unchanged"
           else
-            git commit -m "paper: $(jq -r .last_bar state/paper_state.json) [skip ci]"
+            git commit -m "paper: $(jq -r '.last_bar // "init"' state/paper_state.json) [skip ci]"
             git pull --rebase --autostash
             git push
           fi
