@@ -160,7 +160,9 @@ def build(check_only: bool = False) -> tuple[pd.DataFrame, pd.Series, dict]:
                 if ccy in fx:
                     raw[sid] = fx[ccy]
             if "DEM" in fx:
-                raw["DEXGEUS"] = fx["DEM"]
+                # BIS reports Germany in euro-equivalent units for the whole history
+                # (DEM per USD / 1.95583); convert back to DEM per USD like FRED DEXGEUS.
+                raw["DEXGEUS"] = fx["DEM"] * EUR_DEM
             if "EUR" in fx:
                 raw["DEXUSEU"] = 1.0 / fx["EUR"]          # FRED convention: USD per EUR
             if "GBP" in fx:
