@@ -428,6 +428,11 @@ class FakeBroker:
     def last_prices(self, symbols):
         return {s: self.prices[s] for s in symbols if s in self.prices}
 
+    unshortable = set()
+
+    def asset(self, symbol):
+        return {"symbol": symbol, "shortable": symbol not in self.unshortable}
+
 
 def _etf_state(tmp_path, weights, date="2026-11-30"):
     p = tmp_path / "etf.json"
@@ -492,3 +497,19 @@ def test_trade_dry_run_writes_nothing(tmp_path):
     r = TE.run(b, dry_run=True, now=_dt(2026, 12, 3, tzinfo=_tz.utc), state_path=tmp_path / "s.json",
                public_path=tmp_path / "p.json", etf_path=etf, kill_path=tmp_path / "KILL")
     assert r["orders"] and not (tmp_path / "s.json").exists() and b.open == []
+
+
+def test_trade_drops_unshortable_targets(tmp_path):
+    prices = {"SPY": 600.0, "IEF": 95.0, "FXE": 100.0, "TLT": 90.0}
+    b = FakeBroker(prices=prices)
+    b.unshortable = {"FXE"}
+    etf = _etf_state(tmp_path, {"FXE": -0.2, "TLT": -0.1})
+    kw = dict(dry_run=False, now=_dt(2026, 12, 3, 22, 41, tzinfo=_tz.utc), state_path=tmp_path / "s.json",
+              public_path=tmp_path / "p.json", etf_path=etf, kill_path=tmp_path / "KILL")
+    r = TE.run(b, **kw)
+    syms = {o["symbol"] for o in r["orders"]}
+    assert "FXE" not in syms and "TLT" in syms and r["notes"]
+    st = json.loads((tmp_path / "s.json").read_text())
+    assert st["targets"].get("FXE", 0) == 0 and "FXE" in st["unshortable"]
+    b.next_open()
+    assert TE.run(b, **kw)["orders"] == []  # no daily retries

@@ -66,6 +66,9 @@ class Alpaca:
     def order(self, order_id: str) -> dict:
         return self._req("GET", f"{self.base}/v2/orders/{order_id}")
 
+    def asset(self, symbol: str) -> dict:
+        return self._req("GET", f"{self.base}/v2/assets/{symbol}")
+
     def submit(self, symbol: str, qty: int, side: str, client_order_id: str) -> dict:
         body = {"symbol": symbol, "qty": str(int(qty)), "side": side, "type": "market", "time_in_force": "day",
                 "client_order_id": client_order_id}

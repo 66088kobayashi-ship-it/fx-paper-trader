@@ -14,6 +14,8 @@ Rules
     shares, rounded toward zero) and reconciled daily until reached.
   * A long<->short flip is done in two steps (close today, open next run).
   * Symbols with an open order are left alone until it resolves.
+  * A short the broker will not allow (asset not shortable) is dropped: its
+    target becomes 0 and the deviation is recorded (shown on the dashboard).
   * Kill switch: create state/TRADING_DISABLED to stop placing orders.
 """
 from __future__ import annotations
@@ -75,7 +77,26 @@ def plan_orders(target: dict, current: dict, busy: set) -> list[dict]:
 
 
 def new_state() -> dict:
-    return {"signal": None, "weights": {}, "targets": {}, "ref": {}, "rebalances": [], "orders": [], "equity": []}
+    return {"signal": None, "weights": {}, "targets": {}, "ref": {}, "rebalances": [], "orders": [], "equity": [], "unshortable": {}}
+
+
+def drop_unshortable(st: dict, client, current: dict) -> list[str]:
+    """Targets that need a (larger) short in a non-shortable asset are set to 0 and recorded."""
+    notes = []
+    st.setdefault("unshortable", {})
+    for sym, t in list(st["targets"].items()):
+        if t >= 0 or current.get(sym, 0) <= t:
+            continue  # not short, or already at/below target
+        try:
+            a = client.asset(sym)
+        except Exception as e:
+            print(f"[trade] asset check failed for {sym}: {e!r}")
+            continue
+        if not a.get("shortable", False):
+            st["unshortable"][sym] = {"signal": st["signal"], "target": t, "weight": st["weights"].get(sym)}
+            st["targets"][sym] = 0
+            notes.append(f"{sym}: 空売り不可のため目標 {t} 株 → 0（理論値とのズレとして記録）")
+    return notes
 
 
 def update_fills(st: dict, client) -> None:
@@ -132,6 +153,7 @@ def build_public(st: dict, acct: dict | None, positions: dict, status: str, etf:
         "theoretical": theo,
         "positions": rows,
         "orders": st["orders"][-30:],
+        "unshortable": st.get("unshortable", {}),
         "slippage": {"n_filled": len(filled), "notional": round(notional, 2), "cost_usd": round(cost, 2),
                      "avg_bps": round(cost / notional * 1e4, 2) if notional else None,
                      "n_rejected": sum(1 for o in st["orders"] if o.get("status") == "rejected")},
@@ -171,6 +193,9 @@ def run(client, *, dry_run: bool, now: datetime, state_path=STATE, public_path=P
             st = {**st, "signal": latest["date"], "weights": w, "targets": targets, "ref": prices}
 
     current = {k: v["qty"] for k, v in positions.items()}
+    notes = drop_unshortable(st, client, current) if st["signal"] else []
+    for n in notes:
+        print(f"[trade] {n}")
     orders = plan_orders(st["targets"], current, busy) if st["signal"] else []
     notional = sum(o["qty"] * st["ref"].get(o["symbol"], 0) for o in orders)
     if notional > MAX_ORDER_NOTIONAL * equity:
@@ -199,7 +224,7 @@ def run(client, *, dry_run: bool, now: datetime, state_path=STATE, public_path=P
         pub = build_public(st, acct, positions, status, etf)
         Path(public_path).parent.mkdir(parents=True, exist_ok=True)
         Path(public_path).write_text(json.dumps(pub, ensure_ascii=False, separators=(",", ":")))
-    return {"orders": orders, "status": status, "state": st}
+    return {"orders": orders, "status": status, "state": st, "notes": notes}
 
 
 def main() -> int:
@@ -216,6 +241,10 @@ def main() -> int:
     from fxpaper.broker import Alpaca
 
     res = run(Alpaca(key, secret), dry_run=a.dry_run, now=datetime.now(timezone.utc))
+    if res["notes"] and not a.dry_run:
+        from fxpaper.validate import write_alerts
+
+        write_alerts(res["notes"], "Alpaca 発注（trade_etf.py）")
     print(f"[trade] status {res['status']}; {len(res['orders'])} order(s) {'planned' if a.dry_run else 'submitted'}")
     return 0
 

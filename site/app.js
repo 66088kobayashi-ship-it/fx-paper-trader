@@ -708,7 +708,8 @@
     const st = { filled: "約定", new: "受付", accepted: "受付", rejected: "拒否", canceled: "取消", expired: "失効", partially_filled: "一部約定" };
     $("#al-orders").innerHTML = `<tr><th>銘柄</th><th>売買</th><th>状態</th><th>コスト</th></tr>` +
       AL.orders.slice().reverse().slice(0, 12).map((o) => `<tr><td>${esc(o.symbol)}</td><td>${o.side === "buy" ? "買" : "売"} ${nf0.format(o.qty)}</td><td>${st[o.status] || esc(o.status || "")}</td><td><small>${o.slippage_bps == null ? "—" : `${sign(o.slippage_bps)}${Math.abs(o.slippage_bps).toFixed(1)}bp`}</small></td></tr>`).join("");
-    $("#al-note").innerHTML = `注文は米国市場終了後に出し、翌営業日の寄り付きで約定します。コストは「判定日の終値」と「実際の約定価格」の差（プラスは不利）。売り⇔買いの入れ替えは2日に分けて行います。止めるときはリポジトリに <code>state/TRADING_DISABLED</code> を作成。`;
+    const us = Object.keys(AL.unshortable || {});
+    $("#al-note").innerHTML = `${us.length ? `<b>空売りできず目標から外した銘柄</b>：${us.map((k) => `${esc(k)}（目標 ${pct(AL.unshortable[k].weight, true, 1)}）`).join("・")}。理論値とのズレの原因の一つ。<br>` : ""}注文は米国市場終了後に出し、翌営業日の寄り付きで約定します。コストは「判定日の終値」と「実際の約定価格」の差（プラスは不利）。売り⇔買いの入れ替えは2日に分けて行います。止めるときはリポジトリに <code>state/TRADING_DISABLED</code> を作成。`;
   }
 
   function renderEtfPaper() {

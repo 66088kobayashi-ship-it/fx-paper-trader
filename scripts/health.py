@@ -74,9 +74,10 @@ def run_checks(now: datetime, repo: str, token: str | None, api=http_json, probe
             age = (now - parse(a["updated_at"])).total_seconds() / 3600
             if age > 80:
                 hard.append(f"Alpaca ペーパー口座の記録が {age:.0f} 時間更新されていない")
-            rej = (a.get("slippage") or {}).get("n_rejected") or 0
+            handled = set(a.get("unshortable") or {})
+            rej = sorted({o["symbol"] for o in a.get("orders", []) if o.get("status") == "rejected" and o.get("signal") == a.get("signal")} - handled)
             if rej:
-                soft.append(f"Alpaca で拒否された注文が累計 {rej} 件（ダッシュボードの注文履歴を確認）")
+                soft.append(f"Alpaca で拒否された注文がある（{a.get('signal')} 判定分：{', '.join(rej)}）")
     # 3) the deployed dashboard is fresh
     owner, name = repo.split("/")
     try:
