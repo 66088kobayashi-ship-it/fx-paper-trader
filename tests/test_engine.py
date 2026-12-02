@@ -285,3 +285,22 @@ def test_tsmom_return_identity():
     zero = TS.weights_path(px, rf, "A") * 0
     sim = TS.simulate(px, rf, zero, px.index[400], px.index[-1])
     assert np.allclose(sim["ret"].to_numpy(), sim["rf"].to_numpy())
+
+
+# ---------------------------------------------------------------- v2-past data
+from fxpaper import pastdata as PD
+
+
+def test_synth_bond_constant_yield_earns_coupon():
+    idx = pd.bdate_range("2000-01-03", periods=10).strftime("%Y-%m-%d")
+    y = pd.Series(5.0, index=idx)
+    days = pd.Series(pd.to_datetime(idx), index=idx).diff().dt.days.fillna(1)
+    r = PD.synth_bond(y, 10, days)
+    assert np.allclose(r.iloc[1:], 0.05 * days.iloc[1:] / 365)
+
+
+def test_synth_bond_rate_rise_loses_about_duration():
+    idx = ["2000-01-03", "2000-01-04"]
+    y = pd.Series([5.0, 6.0], index=idx)
+    r = PD.synth_bond(y, 10, pd.Series([1, 1], index=idx)).iloc[1]
+    assert -0.08 < r < -0.06  # 10y par bond: modified duration ~7.8 -> about -7%
