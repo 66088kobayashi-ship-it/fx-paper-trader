@@ -728,7 +728,7 @@
     $("#em-sub").textContent = `8通貨・${ymd(x.start)}〜${ymd(x.end)}・事前登録 fx_econmom_v1`;
     $("#em-verdict").innerHTML = `<div class="vd wide"><h3>Dahlquist & Hasseltoft（2020）<span class="badge ${x.pass ? "ok" : "ng"}">${x.pass ? "合格" : "不合格"}</span></h3><ul>${x.criteria.map((c) => `<li><span>${c.pass ? "✓" : "✗"} ${esc(c.label)}</span></li>`).join("")}</ul></div>`;
     $("#em-kpis").innerHTML = [
-      kpi("シャープ（コスト控除後）", sh(x.sharpe), cls(x.sharpe), `前半 ${sh(x.sharpe_h1)} / 後半 ${sh(x.sharpe_h2)}`),
+      kpi("シャープ（コスト控除後）", sh(x.sharpe), cls(x.sharpe), `年率 ${pct(x.ann_return, true, 1)}・前半 ${sh(x.sharpe_h1)} / 後半 ${sh(x.sharpe_h2)}`),
       kpi("p（片側）", num(x.p, 2), "", `t ${num(x.t, 2)}・コスト前のシャープ ${sh(x.gross_sharpe)}`),
       kpi("景気だけ / インフレだけ", `${sh(rf.activity.sharpe)} / ${sh(rf.inflation.sharpe)}`, "", "シャープ（参考）"),
       kpi("論文の期間と重なる部分", sh(rf.in_sample.sharpe), cls(rf.in_sample.sharpe), `${rf.in_sample.period[0].slice(0, 4)}〜${rf.in_sample.period[1].slice(0, 7).replace("-", "/")}（参考）`),
@@ -740,8 +740,10 @@
     }
     ["all", "activity", "inflation"].forEach((k, i) => emLines[i].setData(EMO.equity[k] || []));
     emChart.timeScale().fitContent();
-    const used = (EMO.coverage || []).filter((c) => c.freq === "Q").map((c) => `${c.ccy} ${({ ip: "鉱工業生産", retail: "小売", unemp: "失業率", cpi: "物価" })[c.comp]}`);
-    $("#em-note").innerHTML = `景気（鉱工業生産・小売販売・失業率）とインフレ（消費者物価）の1〜60か月の流れが強い半分の通貨を買い、弱い半分を売る120通りを、値動きの大きさの逆数で合成（OECD の経済指標、毎月入れ替え）。論文のデータは2017年3月までなので、2017年4月以降だけで判定。累積（1が起点）とシャープはコスト控除後。論文との違い：生産者物価なし（OECD が公表をやめた）、8通貨、フォワードの代わりに政策金利。${used.length ? `四半期の指標：${used.join("・")}。` : ""}キャリーとの日次相関 ${sh(rf.corr_carry)}。`;
+    const used = [...new Set((EMO.coverage || []).filter((c) => c.freq === "Q").map((c) => c.ccy))];
+    const lw = EMO.latest_weights;
+    const legs = (pos) => (lw ? Object.entries(lw).filter(([k, v]) => k !== "date" && k !== "JPY" && (pos ? v > 0.005 : v < -0.005)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([k, v]) => `${k} ${Math.round(Math.abs(v) * 100)}%`).join("・") : "");
+    $("#em-note").innerHTML = `景気（鉱工業生産・小売販売・失業率）とインフレ（消費者物価）の1〜60か月の流れが強い半分の通貨を買い、弱い半分を売る120通りを、値動きの大きさの逆数で合成（OECD の経済指標、毎月入れ替え）。論文のデータは2017年3月までなので、2017年4月以降だけで判定。累積（1が起点）とシャープはコスト控除後。論文との違い：生産者物価なし（OECD が公表をやめた）、8通貨、フォワードの代わりに政策金利。${used.length ? `四半期の指標を使う通貨：${used.join("・")}。` : ""}キャリーとの日次相関 ${sh(rf.corr_carry)}（同じ方向に賭けている部分が大きい）。${lw ? `${ymd(lw.date)} の配分（資産に対する割合、残りは円）：買い ${legs(true) || "なし"}／売り ${legs(false) || "なし"}。` : ""}合格したので、次は別の事前登録でフォワード（ペーパー）で確かめる。`;
   }
 
   function renderMl() {
