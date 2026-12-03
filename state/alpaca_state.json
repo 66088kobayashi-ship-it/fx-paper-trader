@@ -124,11 +124,16 @@
    "qty": 63,
    "reason": "rebalance",
    "id": "fa9a926d-2457-4429-a509-9ad57e46b441",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.082234818Z",
    "ref_price": 26.7,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 26.868571,
+   "filled_qty": 63.0,
+   "filled_at": "2026-12-02T14:33:43.984991Z",
+   "slippage_bps": 63.14,
+   "slippage_usd": 10.62
   },
   {
    "symbol": "DBC",
@@ -136,11 +141,16 @@
    "qty": 33,
    "reason": "rebalance",
    "id": "13189ea5-1c1f-497f-8947-0790262135c8",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.091348007Z",
    "ref_price": 29.915,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 30.25,
+   "filled_qty": 33.0,
+   "filled_at": "2026-12-02T14:30:46.753473Z",
+   "slippage_bps": 111.98,
+   "slippage_usd": 11.06
   },
   {
    "symbol": "EEM",
@@ -148,11 +158,16 @@
    "qty": 10,
    "reason": "rebalance",
    "id": "c1b2ce9a-d55a-4a71-af73-5dd7134418da",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.100541196Z",
    "ref_price": 60.42,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 59.93,
+   "filled_qty": 10.0,
+   "filled_at": "2026-12-02T14:31:30.158869Z",
+   "slippage_bps": -81.1,
+   "slippage_usd": -4.9
   },
   {
    "symbol": "EFA",
@@ -160,11 +175,16 @@
    "qty": 11,
    "reason": "rebalance",
    "id": "355d250a-6b55-4e69-9b65-a9aa8f5738d9",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.107319353Z",
    "ref_price": 101.035,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 101.54,
+   "filled_qty": 11.0,
+   "filled_at": "2026-12-02T14:32:39.548577Z",
+   "slippage_bps": 49.98,
+   "slippage_usd": 5.56
   },
   {
    "symbol": "EMB",
@@ -172,11 +192,16 @@
    "qty": 34,
    "reason": "rebalance",
    "id": "a28406ef-8229-4234-b889-b9543e9a73f2",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.115416759Z",
    "ref_price": 89.92,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 89.83,
+   "filled_qty": 34.0,
+   "filled_at": "2026-12-02T14:30:06.886016Z",
+   "slippage_bps": 10.01,
+   "slippage_usd": 3.06
   },
   {
    "symbol": "EWJ",
@@ -184,11 +209,16 @@
    "qty": 8,
    "reason": "rebalance",
    "id": "6853fae4-94d8-42be-a3cf-2bb3286cffd6",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.12377114Z",
    "ref_price": 90.9,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 90.99,
+   "filled_qty": 8.0,
+   "filled_at": "2026-12-02T14:33:32.138569Z",
+   "slippage_bps": 9.9,
+   "slippage_usd": 0.72
   },
   {
    "symbol": "FXA",
@@ -220,11 +250,16 @@
    "qty": 47,
    "reason": "rebalance",
    "id": "2035283e-fdb2-430c-9917-d764ee46556a",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.14815838Z",
    "ref_price": 56.935,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 56.87,
+   "filled_qty": 47.0,
+   "filled_at": "2026-12-02T14:30:05.405635Z",
+   "slippage_bps": 11.42,
+   "slippage_usd": 3.06
   },
   {
    "symbol": "GLD",
@@ -232,11 +267,16 @@
    "qty": 2,
    "reason": "rebalance",
    "id": "832d41f7-1b08-479f-8f84-209f2b99d613",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.156528154Z",
    "ref_price": 330.69,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 334.21,
+   "filled_qty": 2.0,
+   "filled_at": "2026-12-02T14:32:45.783565Z",
+   "slippage_bps": -106.44,
+   "slippage_usd": -7.04
   },
   {
    "symbol": "IEF",
@@ -244,11 +284,16 @@
    "qty": 308,
    "reason": "rebalance",
    "id": "6386fef3-a213-4872-a216-745988b554ce",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.164437718Z",
    "ref_price": 90.52,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 90.397143,
+   "filled_qty": 308.0,
+   "filled_at": "2026-12-02T14:34:09.438848Z",
+   "slippage_bps": -13.57,
+   "slippage_usd": -37.84
   },
   {
    "symbol": "IWM",
@@ -256,11 +301,16 @@
    "qty": 3,
    "reason": "rebalance",
    "id": "2e9b262d-d5f6-40aa-96af-3b96997be81e",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.171525009Z",
    "ref_price": 275.54,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 275.51,
+   "filled_qty": 3.0,
+   "filled_at": "2026-12-02T14:31:33.094269Z",
+   "slippage_bps": -1.09,
+   "slippage_usd": -0.09
   },
   {
    "symbol": "LQD",
@@ -268,11 +318,16 @@
    "qty": 32,
    "reason": "rebalance",
    "id": "815c0cff-b7f7-4585-8c88-51bc2fb3f1e9",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.178803056Z",
    "ref_price": 102.83,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 102.705938,
+   "filled_qty": 32.0,
+   "filled_at": "2026-12-02T14:34:11.98028Z",
+   "slippage_bps": 12.06,
+   "slippage_usd": 3.97
   },
   {
    "symbol": "SLV",
@@ -280,11 +335,16 @@
    "qty": 10,
    "reason": "rebalance",
    "id": "5c39d76b-bf80-4680-a894-2ae3e2b37b83",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.187934382Z",
    "ref_price": 39.02,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 40.044,
+   "filled_qty": 10.0,
+   "filled_at": "2026-12-02T14:33:07.132513Z",
+   "slippage_bps": -262.43,
+   "slippage_usd": -10.24
   },
   {
    "symbol": "SPY",
@@ -292,11 +352,16 @@
    "qty": 65,
    "reason": "rebalance",
    "id": "d7cd693c-2934-494c-8f36-c14d60dbcb7f",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.195904197Z",
    "ref_price": 739.16,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 738.54,
+   "filled_qty": 65.0,
+   "filled_at": "2026-12-02T14:30:18.140128Z",
+   "slippage_bps": -8.39,
+   "slippage_usd": -40.3
   },
   {
    "symbol": "TIP",
@@ -304,11 +369,16 @@
    "qty": 46,
    "reason": "rebalance",
    "id": "c5a6158e-fbf3-4b11-a44f-2ae52e1a1604",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.20494666Z",
    "ref_price": 104.32,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 104.22,
+   "filled_qty": 46.0,
+   "filled_at": "2026-12-02T14:32:03.701123Z",
+   "slippage_bps": 9.59,
+   "slippage_usd": 4.6
   },
   {
    "symbol": "TLT",
@@ -316,11 +386,16 @@
    "qty": 23,
    "reason": "rebalance",
    "id": "524a9083-1034-4db8-baa5-e7c8cf78d7ea",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.214139138Z",
    "ref_price": 79.91,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 79.742609,
+   "filled_qty": 23.0,
+   "filled_at": "2026-12-02T14:31:30.965023Z",
+   "slippage_bps": 20.95,
+   "slippage_usd": 3.85
   },
   {
    "symbol": "USO",
@@ -328,11 +403,16 @@
    "qty": 2,
    "reason": "rebalance",
    "id": "ed1fd216-735b-48d5-8ca4-e84b9570d307",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.222652217Z",
    "ref_price": 143.54,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 145.77,
+   "filled_qty": 2.0,
+   "filled_at": "2026-12-02T14:32:52.081043Z",
+   "slippage_bps": 155.36,
+   "slippage_usd": 4.46
   },
   {
    "symbol": "UUP",
@@ -340,11 +420,16 @@
    "qty": 123,
    "reason": "rebalance",
    "id": "b5075c47-4cf6-4f29-95d4-1f1cc5ad4d4e",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.231185417Z",
    "ref_price": 29.92,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 29.95,
+   "filled_qty": 123.0,
+   "filled_at": "2026-12-02T14:32:42.214541Z",
+   "slippage_bps": 10.03,
+   "slippage_usd": 3.69
   },
   {
    "symbol": "VNQ",
@@ -352,11 +437,16 @@
    "qty": 13,
    "reason": "rebalance",
    "id": "6eb6fae6-919b-4db4-88fe-ef1dc8dd0d90",
-   "status": "accepted",
+   "status": "filled",
    "submitted_at": "2026-12-02T05:36:09.239783884Z",
    "ref_price": 94.97,
    "signal": "2026-11-30",
-   "final": false
+   "final": true,
+   "fill_price": 95.08,
+   "filled_qty": 13.0,
+   "filled_at": "2026-12-02T14:30:21.580134Z",
+   "slippage_bps": 11.58,
+   "slippage_usd": 1.43
   }
  ],
  "equity": [
