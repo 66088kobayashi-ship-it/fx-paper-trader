@@ -1,4 +1,5 @@
-# research only (research_ml.py, research_replicate.py; the ml, replicate and ci workflows).
+# research only (research_ml.py, research_replicate.py, research_econmom.py, research_gotobi_history.py;
+# the ml, replicate, econmom, gotobi-history and ci workflows).
 # The hourly update does not need these.
 -r requirements.txt
 lightgbm==4.7.0

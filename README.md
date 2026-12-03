@@ -85,14 +85,26 @@ GitHub Actions (毎時)
 - 実装は `fxpaper/replicate.py`。H1〜H3 は `carry.simulate` で損益を計算する
 - 結果は `site/research/replicate.json`
 
+### fx_econmom_v1（経済モメンタムを論文の期間の後で検証）
+
+`research_econmom.py`（`econmom` ワークフローを手動実行。手順は fx_replicate_v1 と同じ）。OECD の主要短期経済指標（鉱工業生産・小売販売・失業率・消費者物価）の1〜60か月のトレンドで8通貨を毎月並べ、強い半分を買い・弱い半分を売る120個のポートフォリオを、ボラティリティの逆数で合成する（Dahlquist & Hasseltoft 2020）。論文のデータ期間の後（2017年4月以降）だけで判定する。
+
+- 実装は `fxpaper/econmom.py`、結果は `site/research/econmom.json`
+
+### ゴトー日の長期の推移（記述的な集計）
+
+`research_gotobi_history.py`（`gotobi-history` ワークフローを手動実行）。Dukascopy の公開データ（ドル円の1時間足）で、2003年以降の毎年、ゴトー日とそれ以外の営業日の日本時間4時→10時の値動きを集計する。どこから逆向きになったかを見るためのもので、gotobi_short_v1 の判定には使わない。
+
+- 実装は `fxpaper/dukascopy.py`、結果は `site/research/gotobi_history.json`
+
 ### 定期実行の補強（tick）
 
 GitHub Actions の `schedule` は保証されない（混雑時は数時間遅れたり、実行されないことがある。新しいリポジトリでは特に起きやすい）。そのため `tick` ワークフローが、各ワークフローの cron（ワークフローファイルから読む）の最新の時刻以降に実行がないものだけを起動する（`scripts/tick.py`）。どのワークフローも同じ処理を2回しても結果は変わらないので、重複して起動しても問題ない。
 
-`tick` 自身も GitHub の schedule に頼ると同じ問題があるので、外部の cron から1時間ごとに起動する：
+`tick` 自身も GitHub の schedule に頼ると同じ問題があるので、外部の cron から30分ごとに起動する：
 
 1. GitHub → Settings → Developer settings → Fine-grained tokens で、このリポジトリだけ・権限は **Actions: Read and write** だけのトークンを作る
-2. [cron-job.org](https://cron-job.org) で毎時20分に次のリクエストを送るジョブを作る（Advanced で設定）
+2. [cron-job.org](https://cron-job.org) で30分ごとに次のリクエストを送るジョブを作る（Advanced で設定）
    - URL：`https://api.github.com/repos/66088kobayashi-ship-it/fx-paper-trader/actions/workflows/tick.yml/dispatches`
    - メソッド：POST、本文：`{"ref":"main"}`
    - ヘッダー：`Authorization: Bearer <トークン>`、`Accept: application/vnd.github+json`、`X-GitHub-Api-Version: 2022-11-28`
@@ -165,6 +177,10 @@ research_ml.py         fx_meta_v1 の事前登録検証（機械学習フィル�
 fxpaper/meta.py        候補・特徴量・ラベル・ウォークフォワード・フィルター付きエンジン
 research_replicate.py  fx_replicate_v1 の事前登録検証（論文の予測ルール4つ）
 fxpaper/replicate.py   ドルキャリー・FOMC・通貨バリュー・ゴトー日のルールと統計
+research_econmom.py    fx_econmom_v1 の事前登録検証（経済モメンタム）
+fxpaper/econmom.py     OECD の経済指標・トレンド・120個のポートフォリオの合成
+research_gotobi_history.py  ゴトー日の長期の集計（記述的）
+fxpaper/dukascopy.py   Dukascopy の1時間足の取得と読み込み
 rates/                 日銀政策金利の履歴
 site/                  ダッシュボード（Lightweight Charts v5.3.0 同梱）
 state/                 ペーパー口座の状態（Actions が commit）
