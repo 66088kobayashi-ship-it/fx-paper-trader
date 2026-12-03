@@ -43,6 +43,8 @@
   let GT = null, gtChart = null, gtLine = null;
   let ML = null, mlChart = null, mlLines = null;
   let RPL = null, rpChart = null, rpLines = null;
+  let EMO = null, emChart = null, emLines = null;
+  let GHI = null, ghChart = null, ghLines = null;
   let rs = { lb: null, side: null, sel: null, target: "usdjpy" };
   let pfChart = null, pfSeries = null;
 
@@ -351,7 +353,7 @@
     } catch (_) {
       E = null;
     }
-    [ML, RPL] = await Promise.all([getJSON("research/ml.json"), getJSON("research/replicate.json")]);
+    [ML, RPL, EMO, GHI] = await Promise.all(["ml", "replicate", "econmom", "gotobi_history"].map((n) => getJSON(`research/${n}.json`)));
     try {
       const r = await fetch(`research/research.json?t=${Date.now()}`, { cache: "no-store" });
       if (!r.ok) throw new Error(r.status);
@@ -420,6 +422,8 @@
     }
     if (pastLine) lines.unshift(pastLine);
     if (RPL) lines.unshift(`<b>論文の予測ルール4つ</b>（ドルキャリー・FOMC発表日・通貨バリュー・ゴトー日を、論文の期間の後で検証）：${RPL.any_pass ? '<b class="pass">合格あり</b>' : '<b class="fail">すべて不合格</b>'}。ゴトー日は論文と逆向きだったため、売りをフォワードで記録中（FX タブ）。`);
+    if (GHI && GHI.peak) lines.unshift(`<b>ゴトー日の長期の推移</b>（${GHI.years[0].year}年〜、記述的）：日本時間4時→10時のドル円の累積は ${ymd(GHI.peak.gotobi.day)} が最大で、その後は1回あたり ${sen(GHI.peak.gotobi.after_mean)}（${GHI.peak.gotobi.after_n}回、コスト前）。`);
+    if (EMO) lines.unshift(`<b>経済モメンタム</b>（景気とインフレの流れで8通貨を売買、論文の期間の後で検証）：${EMO.result.pass ? '<b class="pass">合格</b>' : '<b class="fail">不合格</b>'}（シャープ ${sh(EMO.result.sharpe)}、p ${num(EMO.result.p, 2)}）。`);
     if (ML) lines.unshift(`<b>機械学習フィルター</b>（fx_mom_v1 の候補を LightGBM で選別）：${ML.pass ? '<b class="pass">合格</b>' : '<b class="fail">不合格</b>'}。予測の当たり具合は AUC ${num(ML.reference.auc, 2)}（0.5 がでたらめと同じ）。`);
     $("#rs-verdict").innerHTML = lines.map((x) => `<p>${x}</p>`).join("");
 
@@ -448,6 +452,8 @@
     }).join("");
 
     renderReplicate();
+    renderGotobiHistory();
+    renderEconMom();
     renderMl();
     renderPortfolio();
     renderEtf();
@@ -684,6 +690,58 @@
     rpChart.timeScale().fitContent();
     const ins = (h) => (X[h].in_sample ? `${sh(X[h].in_sample.sharpe)}（${X[h].in_sample.period[0].slice(0, 4)}〜${X[h].in_sample.period[1].slice(0, 4)}）` : "—");
     $("#rp-note").innerHTML = `論文：ドルキャリー Lustig ほか（2014、データ 1983〜2010年）、FOMC Mueller ほか（2017、1994〜2010年）、通貨バリュー Asness ほか（2013、〜2011年）、ゴトー日 秋山ほか（2021、2003〜2019年）。どれも論文のルールを変えず、論文の期間より後のデータだけで判定し、4つ同時に検定したので Holm 法で補正。シャープと累積（グラフ、1が起点）はコスト控除後。論文の期間と重なる部分（参考）のシャープ：ドルキャリー ${ins("H1")}、通貨バリュー ${ins("H3")}。ゴトー日は、ゴトー日以外の日（${sen(X.H4.other_days_mean_pips)}・${X.H4.other_days_n}日）と比べて逆向きに下がっていたため、売りを gotobi_short_v1 として 2026/12/04 から記録中。`;
+  }
+
+  // ---------- gotobi long-run history (descriptive) / fx_econmom_v1
+  function renderGotobiHistory() {
+    $("#gh-card").hidden = !GHI;
+    if (!GHI) return;
+    const P = Object.fromEntries(GHI.periods.map((p) => [p.label, p]));
+    const pk = GHI.peak.gotobi, cc = GHI.crosscheck;
+    $("#gh-sub").textContent = `${GHI.source}・${ymd(GHI.hours.first.slice(0, 10))}〜${ymd(GHI.hours.last.slice(0, 10))}・記述的（判定には使わない）`;
+    const pv = (p) => (p ? `${sen(p.mean_g)}` : "—");
+    const ps = (p) => (p ? `${p.n_g}回・t ${num(p.t_g, 1)}・ほかの日 ${sen(p.mean_o)}` : "");
+    $("#gh-kpis").innerHTML = [
+      kpi("論文の期間（〜2019/6）", pv(P["論文の期間"]), cls(P["論文の期間"] && P["論文の期間"].mean_g), ps(P["論文の期間"])),
+      kpi("論文の後（2019/7〜）", pv(P["論文の後"]), cls(P["論文の後"] && P["論文の後"].mean_g), ps(P["論文の後"])),
+      kpi("累積が最大だった日", ymd(pk.day), "", `その後 1回 ${sen(pk.after_mean)}（${pk.after_n}回）`),
+      kpi("yfinance との一致", cc && cc.corr_ex_monday != null ? `相関 ${num(cc.corr_ex_monday, 2)}` : "—", "", cc ? `${cc.n}日・月曜を除く` : ""),
+    ].join("");
+    if (!ghChart) {
+      ghChart = LC.createChart($("#gh-chart"), { ...base, timeScale: { ...base.timeScale, fixRightEdge: true }, handleScroll: false, handleScale: false });
+      const fmt = { type: "custom", minMove: 1, formatter: (v) => `${Math.round(v)}銭` };
+      ghLines = ["#338ced", "#e76624"].map((color) => ghChart.addSeries(LC.LineSeries, { color, lineWidth: 2, priceLineVisible: false, priceFormat: fmt }));
+    }
+    ghLines[0].setData(GHI.cum.map((x) => ({ time: x.time, value: x.g })));
+    ghLines[1].setData(GHI.cum.map((x) => ({ time: x.time, value: x.x })));
+    ghChart.timeScale().fitContent();
+    $("#gh-years").innerHTML = `<tr><th>年</th><th>ゴトー日</th><th>ほかの日</th><th>差</th></tr>` +
+      GHI.years.map((y) => `<tr><td>${y.year}</td><td class="${cls(y.mean_g)}"><b>${sen(y.mean_g)}</b> <small>${y.n_g}回</small></td><td><small>${sen(y.mean_o)}</small></td><td class="${cls(y.diff)}">${sen(y.diff)}</td></tr>`).join("");
+    const xk = GHI.peak.excess;
+    $("#gh-note").innerHTML = `ゴトー日（5・10日、休日なら前の営業日）に日本時間4時に買って10時に売った場合の値動き（スプレッドなどのコストは引いていない）。オレンジは同じ年のほかの営業日の平均を引いた「ゴトー日らしさ」で、最大は ${ymd(xk.day)}、その後は1回あたり ${sen(xk.after_mean)}。データは Dukascopy の公開1時間足（BID）。月曜は市場が開く時刻が違うため、yfinance との比較から除いた。いま記録中の gotobi_short_v1 は登録後のデータだけで判定するので、この集計で判定は変わらない。`;
+  }
+
+  function renderEconMom() {
+    $("#em-card").hidden = !EMO;
+    if (!EMO) return;
+    const x = EMO.result, rf = EMO.reference;
+    $("#em-sub").textContent = `8通貨・${ymd(x.start)}〜${ymd(x.end)}・事前登録 fx_econmom_v1`;
+    $("#em-verdict").innerHTML = `<div class="vd wide"><h3>Dahlquist & Hasseltoft（2020）<span class="badge ${x.pass ? "ok" : "ng"}">${x.pass ? "合格" : "不合格"}</span></h3><ul>${x.criteria.map((c) => `<li><span>${c.pass ? "✓" : "✗"} ${esc(c.label)}</span></li>`).join("")}</ul></div>`;
+    $("#em-kpis").innerHTML = [
+      kpi("シャープ（コスト控除後）", sh(x.sharpe), cls(x.sharpe), `前半 ${sh(x.sharpe_h1)} / 後半 ${sh(x.sharpe_h2)}`),
+      kpi("p（片側）", num(x.p, 2), "", `t ${num(x.t, 2)}・コスト前のシャープ ${sh(x.gross_sharpe)}`),
+      kpi("景気だけ / インフレだけ", `${sh(rf.activity.sharpe)} / ${sh(rf.inflation.sharpe)}`, "", "シャープ（参考）"),
+      kpi("論文の期間と重なる部分", sh(rf.in_sample.sharpe), cls(rf.in_sample.sharpe), `${rf.in_sample.period[0].slice(0, 4)}〜${rf.in_sample.period[1].slice(0, 7).replace("-", "/")}（参考）`),
+    ].join("");
+    if (!emChart) {
+      emChart = LC.createChart($("#em-chart"), { ...base, timeScale: { ...base.timeScale, fixRightEdge: true }, handleScroll: false, handleScale: false });
+      const fmt = { type: "custom", minMove: 0.001, formatter: (v) => v.toFixed(2) };
+      emLines = ["#338ced", "#e76624", "#00a888"].map((color) => emChart.addSeries(LC.LineSeries, { color, lineWidth: 2, priceLineVisible: false, priceFormat: fmt }));
+    }
+    ["all", "activity", "inflation"].forEach((k, i) => emLines[i].setData(EMO.equity[k] || []));
+    emChart.timeScale().fitContent();
+    const used = (EMO.coverage || []).filter((c) => c.freq === "Q").map((c) => `${c.ccy} ${({ ip: "鉱工業生産", retail: "小売", unemp: "失業率", cpi: "物価" })[c.comp]}`);
+    $("#em-note").innerHTML = `景気（鉱工業生産・小売販売・失業率）とインフレ（消費者物価）の1〜60か月の流れが強い半分の通貨を買い、弱い半分を売る120通りを、値動きの大きさの逆数で合成（OECD の経済指標、毎月入れ替え）。論文のデータは2017年3月までなので、2017年4月以降だけで判定。累積（1が起点）とシャープはコスト控除後。論文との違い：生産者物価なし（OECD が公表をやめた）、8通貨、フォワードの代わりに政策金利。${used.length ? `四半期の指標：${used.join("・")}。` : ""}キャリーとの日次相関 ${sh(rf.corr_carry)}。`;
   }
 
   function renderMl() {

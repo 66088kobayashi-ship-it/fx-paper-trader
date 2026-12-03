@@ -14,12 +14,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def _long(rows):
-    return pd.DataFrame(rows, columns=["area", "freq", "measure", "unit", "activity", "adj", "transf", "period", "value"])
+    return pd.DataFrame(rows, columns=["source", "area", "freq", "measure", "unit", "activity", "adj", "transf", "period", "value"])
 
 
-def _rows(area, freq, comp, periods, values):
-    m, u, a, j, t = EM.COMPONENTS[comp]
-    return [(area, freq, m, u, a, j, t, p, v) for p, v in zip(periods, values)]
+def _rows(area, freq, comp, periods, values, source="KEI"):
+    m, u, a, j, t = EM.CPI18 if source == "CPI18" else EM.COMPONENTS[comp]
+    return [(source, area, freq, m, u, a, j, t, p, v) for p, v in zip(periods, values)]
 
 
 def test_parse_kei_csv_codes_and_labels():
@@ -28,8 +28,18 @@ def test_parse_kei_csv_codes_and_labels():
             "x,NZL: New Zealand,Q,CP,IX,_Z,_Z,_Z,2024-Q2,130.1,A\n"
             "x,USA,M,PRVM,IX,BTE,Y,_Z,2024-06,,A\n")
     out = EM.parse_kei_csv(text)
-    assert list(out["area"]) == ["USA", "NZL"]
+    assert list(out["area"]) == ["USA", "NZL"] and set(out["source"]) == {"KEI"}
     assert out.loc[1, "period"] == "2024-Q2" and out.loc[1, "value"] == pytest.approx(130.1)
+
+
+def test_parse_cpi_database_keeps_national_methodology():
+    text = ("DATAFLOW,REF_AREA,FREQ,METHODOLOGY,MEASURE,UNIT_MEASURE,EXPENDITURE,ADJUSTMENT,TRANSFORMATION,TIME_PERIOD,OBS_VALUE\n"
+            "x,JPN,M,N,CPI,IX,_T,N,_Z,2026-10,117.5\n"
+            "x,CHE,M,HICP,CPI,IX,_T,N,_Z,2026-10,109.2\n"
+            "x,CHE,M,N,CPI,IX,_T,N,_Z,2026-10,109.0\n")
+    out = EM.parse_sdmx_csv(text, "CPI18")
+    assert list(out["area"]) == ["JPN", "CHE"] and list(out["value"]) == pytest.approx([117.5, 109.0])
+    assert set(out["source"]) == {"CPI18"} and set(out["activity"]) == {"_T"}
 
 
 def test_quarter_maps_to_its_last_month():
@@ -71,11 +81,26 @@ def test_select_series_order_and_rules():
     rows += _rows("GBR", "M", "retail", per_m[:-20], [100.0] * (len(per_m) - 20))  # stale -> unused
     sel = EM.select_series(_long(rows), "2026-11")
     assert sel[("EUR", "unemp")]["area"] == "EA" and sel[("EUR", "unemp")]["freq"] == "M"
-    assert sel[("EUR", "cpi")]["area"] == "EA20"
+    assert sel[("EUR", "cpi")]["area"] == "EA20" and sel[("EUR", "cpi")]["current"]
     assert sel[("AUD", "cpi")]["freq"] == "Q"
     assert sel[("JPY", "ip")]["freq"] == "Q"
-    assert ("GBP", "retail") not in sel
+    assert sel[("GBP", "retail")]["current"] is False  # ended: used while it was published
     assert ("USD", "ip") not in sel
+
+
+def test_cpi_falls_back_to_cpi_database_when_kei_stops():
+    per_m = pd.period_range("1995-01", "2026-10", freq="M").strftime("%Y-%m").tolist()
+    old = per_m[: per_m.index("2025-12") + 1]
+    rows = _rows("EA20", "M", "cpi", old, [100.0] * len(old))                    # KEI stops 2025-12
+    rows += _rows("EA", "M", "cpi", per_m[12:], [100.0] * (len(per_m) - 12), source="CPI18")
+    rows += _rows("JPN", "M", "cpi", old[:318], [100.0] * 318)                  # KEI stops 2021-06
+    rows += _rows("JPN", "M", "cpi", per_m, [100.0] * len(per_m), source="CPI18")
+    rows += _rows("CAN", "M", "cpi", per_m, [100.0] * len(per_m))
+    rows += _rows("CAN", "M", "cpi", per_m, [100.0] * len(per_m), source="CPI18")
+    sel = EM.select_series(_long(rows), "2026-11")
+    assert (sel[("EUR", "cpi")]["source"], sel[("EUR", "cpi")]["area"]) == ("CPI18", "EA")
+    assert sel[("JPY", "cpi")]["source"] == "CPI18"
+    assert sel[("CAD", "cpi")]["source"] == "KEI"   # KEI first when it is still published
 
 
 def test_sort_weights_halves_and_missing():
@@ -158,4 +183,5 @@ def test_offline_run(tmp_path):
     assert res["offline"] is True and res["eval_start"] == "2017-04-01"
     assert len(res["result"]["criteria"]) == 3 and isinstance(res["result"]["pass"], bool)
     assert {c["freq"] for c in res["coverage"] if c["ccy"] == "AUD"} == {"Q"}
+    assert all(c["current"] and c["source"] == "KEI" for c in res["coverage"])
     assert set(res["equity"]) == {"all", "activity", "inflation"} and len(res["equity"]["all"]) > 400

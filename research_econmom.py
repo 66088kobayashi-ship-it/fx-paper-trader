@@ -59,8 +59,8 @@ def synthetic_kei(seed: int = 11, end: str = "2026-09") -> pd.DataFrame:
                     per = f"{p.year}-Q{p.month // 3}"
                 else:
                     per = p.strftime("%Y-%m")
-                rows.append((area, freq, m, u, a, j, t, per, float(v)))
-    return pd.DataFrame(rows, columns=["area", "freq", "measure", "unit", "activity", "adj", "transf", "period", "value"])
+                rows.append(("KEI", area, freq, m, u, a, j, t, per, float(v)))
+    return pd.DataFrame(rows, columns=["source", "area", "freq", "measure", "unit", "activity", "adj", "transf", "period", "value"])
 
 
 def coverage(selected: dict) -> list[dict]:
@@ -70,10 +70,10 @@ def coverage(selected: dict) -> list[dict]:
             hit = selected.get((ccy, comp))
             if hit:
                 s = hit["s"]
-                out.append({"ccy": ccy, "comp": comp, "area": hit["area"], "freq": hit["freq"],
-                            "first": s.index[0], "last": s.index[-1], "n": int(len(s))})
+                out.append({"ccy": ccy, "comp": comp, "source": hit["source"], "area": hit["area"], "freq": hit["freq"],
+                            "first": s.index[0], "last": s.index[-1], "n": int(len(s)), "current": bool(hit["current"])})
             else:
-                out.append({"ccy": ccy, "comp": comp, "area": None, "freq": None, "first": None, "last": None, "n": 0})
+                out.append({"ccy": ccy, "comp": comp, "source": None, "area": None, "freq": None, "first": None, "last": None, "n": 0, "current": False})
     return out
 
 
@@ -104,7 +104,9 @@ def main() -> int:
     if a.kei_csv:
         long = pd.read_csv(a.kei_csv, dtype={"period": str})
     else:
-        long = synthetic_kei() if offline else EM.fetch_kei("1995-01")
+        long = synthetic_kei() if offline else EM.fetch_all("1995-01")
+    if "source" not in long:
+        long.insert(0, "source", "KEI")
     end = px.index[-1]
     sig_pos = EM.signal_positions(px.index)
     sig_months = [px.index[p][:7] for p in sig_pos]
@@ -117,14 +119,14 @@ def main() -> int:
     print(f"[econmom] pairs {list(frames)} (missing {missing}); currency prices {px.index[0]}..{end}")
     first_rates = rates.dropna().index[0] if rates.notna().all(axis=1).any() else None
     print(f"[econmom] policy rates complete from {first_rates}")
-    print(f"[econmom] KEI rows {len(long)}; areas {sorted(long['area'].unique())}")
-    combos = long.groupby(["area", "freq", "measure", "unit", "activity", "adj", "transf"]).size()
-    print(f"[econmom] KEI series available: {len(combos)}")
+    print(f"[econmom] OECD rows {len(long)} ({long['source'].value_counts().to_dict()}); areas {sorted(long['area'].unique())}")
+    combos = long.groupby(["source", "area", "freq", "measure", "unit", "activity", "adj", "transf"]).size()
+    print(f"[econmom] series available: {len(combos)}")
     for k, v in combos.items():
         print(f"   {'.'.join(k)}: {v}")
-    print(f"[econmom] selected series (monthly preferred; must start by {EM.NEED_FROM}; lag M{EM.LAG['M']}/Q{EM.LAG['Q']}):")
+    print(f"[econmom] selected series (KEI M, KEI Q, CPI18 M, CPI18 Q; must start by {EM.NEED_FROM}; lag M{EM.LAG['M']}/Q{EM.LAG['Q']}):")
     for c in cov:
-        print(f"   {c['ccy']} {c['comp']:7s} {c['area'] or '-':5s} {c['freq'] or '-'} {c['first']}..{c['last']} n={c['n']}")
+        print(f"   {c['ccy']} {c['comp']:7s} {c['source'] or '-':5s} {c['area'] or '-':5s} {c['freq'] or '-'} {c['first']}..{c['last']} n={c['n']}{'' if c['current'] else '  (ENDED)' if c['n'] else ''}")
     ev = [m for m in sig_months if m >= EVAL_START[:7]]
     print(f"[econmom] signals {len(sig_months)} ({sig_months[0]}..{sig_months[-1]}); in evaluation {len(ev)} ({ev[0] if ev else None}..{ev[-1] if ev else None})")
     for ix in EM.INDICES:
@@ -134,6 +136,12 @@ def main() -> int:
             evn = n_ok[[m for m in sig_months if m >= EVAL_START[:7]]]
             print(f"   {ix:9s} h={h:2d}: currencies with a trend at first eval signal {int(evn.iloc[0]) if len(evn) else None}, "
                   f"min in eval {int(evn.min()) if len(evn) else None}, latest {int(n_ok.iloc[-1])}")
+    evm = [m for m in months if m >= EVAL_START[:7]]
+    for comp in EM.COMPONENTS:
+        n_ok = pan[comp].loc[evm].notna().sum(axis=1)
+        low = n_ok[n_ok < 8]
+        print(f"   {comp:7s}: currencies with a value in eval months min {int(n_ok.min())}; months below 8: {len(low)}"
+              f"{' (' + low.index[0] + '..' + low.index[-1] + ')' if len(low) else ''}")
     latest = {}
     for comp in EM.COMPONENTS:
         row = pan[comp].loc[now_month]

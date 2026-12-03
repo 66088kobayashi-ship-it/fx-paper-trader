@@ -5,7 +5,12 @@ Signal at each month-end t, per currency, from the OECD Key Short-Term Economic
 Indicators (KEI, latest vintage):
   activity  = industrial production, retail trade volume, 1 / unemployment rate
   inflation = consumer prices (the paper also uses PPI; the OECD no longer
-              publishes it, so CPI only)
+              publishes it, so CPI only). Where the KEI CPI has stopped, the OECD
+              CPI database (COICOP 2018 version, national CPI, all items).
+Per currency and component one series is used: the first candidate (KEI monthly,
+KEI quarterly, then for CPI the CPI database monthly, quarterly; areas in order)
+that starts by NEED_FROM and is still published; if none is still published, the
+first that starts by NEED_FROM (used while it was published).
 V_t is the latest value published by t: a monthly series uses reference month
 t-2, a quarterly series the latest quarter that ended by t-3. A series whose
 latest value is more than STALE months older than that is not used.
@@ -31,7 +36,8 @@ import pandas as pd
 from . import carry as CY
 
 KEI_FLOW = "OECD.SDD.STES,DSD_KEI@DF_KEI,4.0"
-KEI_URL = "https://sdmx.oecd.org/public/rest/data/" + KEI_FLOW + "/{key}"
+CPI18_FLOW = "OECD.SDD.TPS,DSD_PRICES_COICOP2018@DF_PRICES_C2018_ALL,1.0"
+DATA_URL = "https://sdmx.oecd.org/public/rest/data/{flow}/{key}"
 UA = "fx-paper-trader research (github.com/66088kobayashi-ship-it/fx-paper-trader)"
 
 # currency -> OECD REF_AREA candidates (first usable wins)
@@ -46,6 +52,10 @@ COMPONENTS = {
     "unemp": ("UNEMP", "PT_LF", "_T", "Y", "_Z"),
     "cpi": ("CP", "IX", "_Z", "_Z", "_Z"),
 }
+# OECD CPI database (COICOP 2018): MEASURE, UNIT_MEASURE, EXPENDITURE, ADJUSTMENT, TRANSFORMATION
+CPI18 = ("CPI", "IX", "_T", "N", "_Z")
+CANDIDATES = {c: [("KEI", "M", spec), ("KEI", "Q", spec)] for c, spec in COMPONENTS.items()}
+CANDIDATES["cpi"] += [("CPI18", "M", CPI18), ("CPI18", "Q", CPI18)]
 INVERSE = {"unemp"}  # enters as log(1 / u)
 INDICES = {"activity": ["ip", "retail", "unemp"], "inflation": ["cpi"]}
 HORIZONS = range(1, 61)
@@ -64,53 +74,78 @@ def _pick(cols: dict, name: str) -> str:
     raise KeyError(f"{name} not in {list(cols.values())[:15]}")
 
 
-def parse_kei_csv(text: str) -> pd.DataFrame:
-    """SDMX-CSV from the OECD API -> long frame area, freq, measure, unit, activity,
-    adj, transf, period, value."""
+def parse_sdmx_csv(text: str, source: str = "KEI") -> pd.DataFrame:
+    """SDMX-CSV from the OECD API -> long frame source, area, freq, measure, unit,
+    activity, adj, transf, period, value. The CPI database's EXPENDITURE goes to
+    `activity`; only its national methodology (N) is kept."""
     df = pd.read_csv(io.StringIO(text), dtype=str)
     cols = {c.upper(): c for c in df.columns}
-    names = ["REF_AREA", "FREQ", "MEASURE", "UNIT_MEASURE", "ACTIVITY", "ADJUSTMENT", "TRANSFORMATION", "TIME_PERIOD", "OBS_VALUE"]
+    act = "EXPENDITURE" if any(k == "EXPENDITURE" or k.startswith("EXPENDITURE:") for k in cols) else "ACTIVITY"
+    names = ["REF_AREA", "FREQ", "MEASURE", "UNIT_MEASURE", act, "ADJUSTMENT", "TRANSFORMATION", "TIME_PERIOD", "OBS_VALUE"]
     out = df[[_pick(cols, n) for n in names]].copy()
     out.columns = ["area", "freq", "measure", "unit", "activity", "adj", "transf", "period", "value"]
     for c in out.columns[:-2]:
         out[c] = out[c].astype(str).str.split(":").str[0].str.strip()
+    if any(k == "METHODOLOGY" or k.startswith("METHODOLOGY:") for k in cols):
+        meth = df[_pick(cols, "METHODOLOGY")].astype(str).str.split(":").str[0].str.strip()
+        out = out[meth.to_numpy() == "N"]
     out["value"] = pd.to_numeric(out["value"], errors="coerce")
+    out.insert(0, "source", source)
     return out.dropna(subset=["value"]).reset_index(drop=True)
 
 
-def fetch_kei(start: str = "1995-01", retries: int = 3) -> pd.DataFrame:
-    """All KEI series needed (monthly and quarterly) in one request, per-measure
-    requests as a fallback."""
+parse_kei_csv = parse_sdmx_csv
+
+
+def _get(flow: str, key: str, start: str, source: str, errors: list, retries: int = 3) -> pd.DataFrame | None:
     import requests
 
+    for i in range(retries):
+        params = {"startPeriod": start, "format": "csvfile"} if i < retries - 1 else {"format": "csvfile"}
+        try:
+            resp = requests.get(DATA_URL.format(flow=flow, key=key), params=params,
+                                headers={"User-Agent": UA, "Accept": "text/csv"}, timeout=180)
+            resp.raise_for_status()
+            long = parse_sdmx_csv(resp.text, source)
+            if long.empty:
+                raise RuntimeError("no rows")
+            print(f"[econmom] {source} {key[:70]}: {len(long)} rows")
+            return long
+        except Exception as e:
+            errors.append(f"{source} {key[:40]}: {e!r}"[:300])
+            time.sleep(15 * (i + 1))
+    return None
+
+
+def fetch_kei(start: str = "1995-01") -> pd.DataFrame:
+    """All KEI series needed (monthly and quarterly) in one request, per-measure
+    requests as a fallback."""
     areas = "+".join(sorted({a for v in AREAS.values() for a in v}))
     dims = list(zip(*COMPONENTS.values()))
     part = lambda i: "+".join(sorted(set(dims[i])))  # noqa: E731
     errors = []
-
-    def get(key: str) -> pd.DataFrame | None:
-        for i in range(retries):
-            params = {"startPeriod": start, "format": "csvfile"} if i < retries - 1 else {"format": "csvfile"}
-            try:
-                resp = requests.get(KEI_URL.format(key=key), params=params,
-                                    headers={"User-Agent": UA, "Accept": "text/csv"}, timeout=180)
-                resp.raise_for_status()
-                long = parse_kei_csv(resp.text)
-                if long.empty:
-                    raise RuntimeError("no rows")
-                print(f"[econmom] KEI {key[:70]}: {len(long)} rows")
-                return long
-            except Exception as e:
-                errors.append(f"{key[:40]}: {e!r}"[:300])
-                time.sleep(15 * (i + 1))
-        return None
-
-    one = get(f"{areas}.M+Q.{part(0)}.{part(1)}.{part(2)}.{part(3)}.{part(4)}")
-    frames = [one] if one is not None else [get(f"{areas}.M+Q.{m}.{u}.{a}.{j}.{t}") for m, u, a, j, t in COMPONENTS.values()]
+    one = _get(KEI_FLOW, f"{areas}.M+Q.{part(0)}.{part(1)}.{part(2)}.{part(3)}.{part(4)}", start, "KEI", errors)
+    frames = [one] if one is not None else [_get(KEI_FLOW, f"{areas}.M+Q.{m}.{u}.{a}.{j}.{t}", start, "KEI", errors)
+                                             for m, u, a, j, t in COMPONENTS.values()]
     frames = [f for f in frames if f is not None]
     if not frames:
         raise RuntimeError("OECD KEI fetch failed: " + " | ".join(errors[-4:]))
     return pd.concat(frames, ignore_index=True).drop_duplicates()
+
+
+def fetch_cpi18(start: str = "1995-01") -> pd.DataFrame:
+    """National CPI, all items, index, from the OECD CPI database (COICOP 2018)."""
+    areas = "+".join(sorted({a for v in AREAS.values() for a in v}))
+    m, u, e, j, t = CPI18
+    errors = []
+    out = _get(CPI18_FLOW, f"{areas}.M+Q.N.{m}.{u}.{e}.{j}.{t}", start, "CPI18", errors)
+    if out is None:
+        raise RuntimeError("OECD CPI fetch failed: " + " | ".join(errors[-3:]))
+    return out
+
+
+def fetch_all(start: str = "1995-01") -> pd.DataFrame:
+    return pd.concat([fetch_kei(start), fetch_cpi18(start)], ignore_index=True)
 
 
 def _ref_month(period: str, freq: str) -> str:
@@ -121,10 +156,11 @@ def _ref_month(period: str, freq: str) -> str:
     return period[:7]
 
 
-def series_of(long: pd.DataFrame, area: str, freq: str, comp: str) -> pd.Series:
+def series_of(long: pd.DataFrame, area: str, freq: str, spec: tuple, source: str = "KEI") -> pd.Series:
     """Values indexed by reference month 'YYYY-MM' (quarterly: the quarter's last month)."""
-    m, u, a, j, t = COMPONENTS[comp]
-    x = long[(long["area"] == area) & (long["freq"] == freq) & (long["measure"] == m) & (long["unit"] == u)
+    m, u, a, j, t = spec
+    src = long["source"] if "source" in long else pd.Series("KEI", index=long.index)
+    x = long[(src == source) & (long["area"] == area) & (long["freq"] == freq) & (long["measure"] == m) & (long["unit"] == u)
              & (long["activity"] == a) & (long["adj"] == j) & (long["transf"] == t)]
     if x.empty:
         return pd.Series(dtype=float)
@@ -134,26 +170,33 @@ def series_of(long: pd.DataFrame, area: str, freq: str, comp: str) -> pd.Series:
 
 
 def select_series(long: pd.DataFrame, now_month: str, need_from: str = NEED_FROM) -> dict:
-    """(ccy, comp) -> {"area", "freq", "s"}: the first candidate (areas in order,
-    monthly before quarterly) that starts by need_from and has a value within
-    LAG + STALE months of now_month. Missing pairs are left out."""
+    """(ccy, comp) -> {"source", "area", "freq", "s", "current"}: the first candidate
+    (CANDIDATES order, areas in order) that starts by need_from and still has a
+    value within LAG + STALE months of now_month; if none does, the first that
+    starts by need_from (current=False). Pairs without either are left out."""
     out = {}
     now = pd.Period(now_month, "M")
     for ccy in CY.CCYS:
         for comp in COMPONENTS:
-            for freq in ("M", "Q"):
+            first = None
+            for source, freq, spec in CANDIDATES[comp]:
                 hit = None
                 for area in AREAS[ccy]:
-                    s = series_of(long, area, freq, comp)
+                    s = series_of(long, area, freq, spec, source)
                     if s.empty or s.index[0] > need_from:
                         continue
-                    if (now - pd.Period(s.index[-1], "M")).n > LAG[freq] + STALE:
-                        continue
-                    hit = {"area": area, "freq": freq, "s": s}
-                    break
+                    cur = (now - pd.Period(s.index[-1], "M")).n <= LAG[freq] + STALE
+                    cand = {"source": source, "area": area, "freq": freq, "s": s, "current": cur}
+                    first = first or cand
+                    if cur:
+                        hit = cand
+                        break
                 if hit:
                     out[(ccy, comp)] = hit
                     break
+            else:
+                if first:
+                    out[(ccy, comp)] = first
     return out
 
 
