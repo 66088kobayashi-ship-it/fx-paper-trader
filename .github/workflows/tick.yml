@@ -1,0 +1,28 @@
+name: tick
+
+# GitHub's own schedule trigger is best effort: runs can be hours late or dropped,
+# especially for new repositories. An external cron (cron-job.org, see README)
+# dispatches this workflow every hour; scripts/tick.py then starts each scheduled
+# workflow whose latest cron slot has no run yet. The schedule below is a backup.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "20 * * * *"
+
+concurrency:
+  group: fx-tick
+  cancel-in-progress: true
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: python3 scripts/tick.py
+        env:
+          GH_TOKEN: ${{ github.token }}

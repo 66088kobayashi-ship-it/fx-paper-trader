@@ -85,6 +85,19 @@ GitHub Actions (毎時)
 - 実装は `fxpaper/replicate.py`。H1〜H3 は `carry.simulate` で損益を計算する
 - 結果は `site/research/replicate.json`
 
+### 定期実行の補強（tick）
+
+GitHub Actions の `schedule` は保証されない（混雑時は数時間遅れたり、実行されないことがある。新しいリポジトリでは特に起きやすい）。そのため `tick` ワークフローが、各ワークフローの cron（ワークフローファイルから読む）の最新の時刻以降に実行がないものだけを起動する（`scripts/tick.py`）。どのワークフローも同じ処理を2回しても結果は変わらないので、重複して起動しても問題ない。
+
+`tick` 自身も GitHub の schedule に頼ると同じ問題があるので、外部の cron から1時間ごとに起動する：
+
+1. GitHub → Settings → Developer settings → Fine-grained tokens で、このリポジトリだけ・権限は **Actions: Read and write** だけのトークンを作る
+2. [cron-job.org](https://cron-job.org) で毎時20分に次のリクエストを送るジョブを作る（Advanced で設定）
+   - URL：`https://api.github.com/repos/66088kobayashi-ship-it/fx-paper-trader/actions/workflows/tick.yml/dispatches`
+   - メソッド：POST、本文：`{"ref":"main"}`
+   - ヘッダー：`Authorization: Bearer <トークン>`、`Accept: application/vnd.github+json`、`X-GitHub-Api-Version: 2022-11-28`
+   - テスト実行で 204 が返れば成功
+
 ### gotobi_short_v1（ゴトー日の売りのフォワード）
 
 fx_replicate_v1 でゴトー日の朝のドル円が論文と逆に下がっていたため、それを結果を見たあとの仮説として事前登録し、**登録後のデータだけ**で記録する。`paper_gotobi.py` が平日の10:47と13:47ごろ（`gotobi-paper` ワークフロー）に、ゴトー日の日本時間4時にドル円を売って10時に買い戻した結果を追記する（2026-12-04 開始、過去は書き換えない）。ゴトー日以外の営業日も同じ時間帯を参考として記録する。評価は 2028-12-31（中止の判断）と 2029-12-31（合否）。ダッシュボードの FX タブに表示。
@@ -142,6 +155,7 @@ research.py            検証（パラメータ総当たり）
 research_etf.py        ETFトレンドフォローの事前登録検証（v1・v2）
 paper_etf.py           v2 のフォワード（ペーパー）運用
 paper_gotobi.py        gotobi_short_v1 のフォワード（ゴトー日の売り、1時間足）
+scripts/tick.py        遅れた・抜けた定期実行を起動する（tick ワークフロー）
 trade_etf.py           v2 を Alpaca ペーパー口座に自動発注（M2）
 fxpaper/broker.py      Alpaca クライアント（ペーパー専用）
 research_past.py       v2 を 1975〜2006 の代用データで検証（v2-past）
