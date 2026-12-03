@@ -455,6 +455,12 @@
    "equity": 100000.0,
    "long_mv": 0.0,
    "short_mv": 0.0
+  },
+  {
+   "date": "2026-12-03",
+   "equity": 100001.44,
+   "long_mv": 87047.09,
+   "short_mv": -16735.54
   }
  ],
  "unshortable": {
