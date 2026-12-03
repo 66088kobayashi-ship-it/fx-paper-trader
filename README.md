@@ -90,6 +90,7 @@ GitHub Actions (毎時)
 `research_econmom.py`（`econmom` ワークフローを手動実行。手順は fx_replicate_v1 と同じ）。OECD の主要短期経済指標（鉱工業生産・小売販売・失業率・消費者物価）の1〜60か月のトレンドで8通貨を毎月並べ、強い半分を買い・弱い半分を売る120個のポートフォリオを、ボラティリティの逆数で合成する（Dahlquist & Hasseltoft 2020）。論文のデータ期間の後（2017年4月以降）だけで判定する。
 
 - 実装は `fxpaper/econmom.py`、結果は `site/research/econmom.json`
+- fx_econmom_rt_v1：景気の指標を当時の公表値（OECD の改定履歴の各月の版）に置き換えたやり直し。`research_econmom_rt.py`（`econmom-rt` ワークフロー）、結果は `site/research/econmom_rt.json`
 
 ### ゴトー日の長期の推移（記述的な集計）
 
@@ -184,6 +185,7 @@ research_replicate.py  fx_replicate_v1 の事前登録検証（論文の予測�
 fxpaper/replicate.py   ドルキャリー・FOMC・通貨バリュー・ゴトー日のルールと統計
 research_econmom.py    fx_econmom_v1 の事前登録検証（経済モメンタム）
 fxpaper/econmom.py     OECD の経済指標・トレンド・120個のポートフォリオの合成
+research_econmom_rt.py fx_econmom_rt_v1（当時の公表値でのやり直し）
 research_gotobi_history.py  ゴトー日の長期の集計（記述的）
 fxpaper/dukascopy.py   Dukascopy の1時間足の取得と読み込み
 rates/                 日銀政策金利の履歴

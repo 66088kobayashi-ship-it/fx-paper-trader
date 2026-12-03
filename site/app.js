@@ -44,7 +44,7 @@
   let EF = null, efChart = null, efLine = null;
   let ML = null, mlChart = null, mlLines = null;
   let RPL = null, rpChart = null, rpLines = null;
-  let EMO = null, emChart = null, emLines = null;
+  let EMO = null, ERT = null, emChart = null, emLines = null;
   let GHI = null, ghChart = null, ghLines = null;
   let rs = { lb: null, side: null, sel: null, target: "usdjpy" };
   let pfChart = null, pfSeries = null;
@@ -355,7 +355,7 @@
     } catch (_) {
       E = null;
     }
-    [ML, RPL, EMO, GHI] = await Promise.all(["ml", "replicate", "econmom", "gotobi_history"].map((n) => getJSON(`research/${n}.json`)));
+    [ML, RPL, EMO, GHI, ERT] = await Promise.all(["ml", "replicate", "econmom", "gotobi_history", "econmom_rt"].map((n) => getJSON(`research/${n}.json`)));
     try {
       const r = await fetch(`research/research.json?t=${Date.now()}`, { cache: "no-store" });
       if (!r.ok) throw new Error(r.status);
@@ -425,7 +425,7 @@
     if (pastLine) lines.unshift(pastLine);
     if (RPL) lines.unshift(`<b>論文の予測ルール4つ</b>（ドルキャリー・FOMC発表日・通貨バリュー・ゴトー日を、論文の期間の後で検証）：${RPL.any_pass ? '<b class="pass">合格あり</b>' : '<b class="fail">すべて不合格</b>'}。ゴトー日は論文と逆向きだったため、売りをフォワードで記録中（FX タブ）。`);
     if (GHI && GHI.peak) lines.unshift(`<b>ゴトー日の長期の推移</b>（${GHI.years[0].year}年〜、記述的）：日本時間4時→10時のドル円の累積は ${ymd(GHI.peak.gotobi.day)} が最大で、その後は1回あたり ${sen(GHI.peak.gotobi.after_mean)}（${GHI.peak.gotobi.after_n}回、コスト前）。`);
-    if (EMO) lines.unshift(`<b>経済モメンタム</b>（景気とインフレの流れで8通貨を売買、論文の期間の後で検証）：${EMO.result.pass ? '<b class="pass">合格</b>' : '<b class="fail">不合格</b>'}（シャープ ${sh(EMO.result.sharpe)}、p ${num(EMO.result.p, 2)}）。`);
+    if (EMO) lines.unshift(`<b>経済モメンタム</b>（景気とインフレの流れで8通貨を売買、論文の期間の後で検証）：${EMO.result.pass ? '<b class="pass">合格</b>' : '<b class="fail">不合格</b>'}（シャープ ${sh(EMO.result.sharpe)}、p ${num(EMO.result.p, 2)}）。${ERT ? `当時の公表値でのやり直しも${ERT.result.pass ? '<b class="pass">合格</b>' : '<b class="fail">不合格</b>'}（シャープ ${sh(ERT.result.sharpe)}）。` : ""}`);
     if (ML) lines.unshift(`<b>機械学習フィルター</b>（fx_mom_v1 の候補を LightGBM で選別）：${ML.pass ? '<b class="pass">合格</b>' : '<b class="fail">不合格</b>'}。予測の当たり具合は AUC ${num(ML.reference.auc, 2)}（0.5 がでたらめと同じ）。`);
     $("#rs-verdict").innerHTML = lines.map((x) => `<p>${x}</p>`).join("");
 
@@ -728,7 +728,9 @@
     if (!EMO) return;
     const x = EMO.result, rf = EMO.reference;
     $("#em-sub").textContent = `8通貨・${ymd(x.start)}〜${ymd(x.end)}・事前登録 fx_econmom_v1`;
-    $("#em-verdict").innerHTML = `<div class="vd wide"><h3>Dahlquist & Hasseltoft（2020）<span class="badge ${x.pass ? "ok" : "ng"}">${x.pass ? "合格" : "不合格"}</span></h3><ul>${x.criteria.map((c) => `<li><span>${c.pass ? "✓" : "✗"} ${esc(c.label)}</span></li>`).join("")}</ul></div>`;
+    const vd = (title, y) => `<div class="vd wide"><h3>${title}<span class="badge ${y.pass ? "ok" : "ng"}">${y.pass ? "合格" : "不合格"}</span></h3><ul>${y.criteria.map((c) => `<li><span>${c.pass ? "✓" : "✗"} ${esc(c.label)}</span></li>`).join("")}</ul></div>`;
+    $("#em-verdict").innerHTML = vd("Dahlquist & Hasseltoft（2020）", x) +
+      (ERT ? vd(`当時の公表値でやり直し（シャープ ${sh(ERT.result.sharpe)}・p ${num(ERT.result.p, 2)}）`, ERT.result) : "");
     $("#em-kpis").innerHTML = [
       kpi("シャープ（コスト控除後）", sh(x.sharpe), cls(x.sharpe), `年率 ${pct(x.ann_return, true, 1)}・前半 ${sh(x.sharpe_h1)} / 後半 ${sh(x.sharpe_h2)}`),
       kpi("p（片側）", num(x.p, 2), "", `t ${num(x.t, 2)}・コスト前のシャープ ${sh(x.gross_sharpe)}`),
@@ -745,7 +747,7 @@
     const used = [...new Set((EMO.coverage || []).filter((c) => c.freq === "Q").map((c) => c.ccy))];
     const lw = EMO.latest_weights;
     const legs = (pos) => (lw ? Object.entries(lw).filter(([k, v]) => k !== "date" && k !== "JPY" && (pos ? v > 0.005 : v < -0.005)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([k, v]) => `${k} ${Math.round(Math.abs(v) * 100)}%`).join("・") : "");
-    $("#em-note").innerHTML = `景気（鉱工業生産・小売販売・失業率）とインフレ（消費者物価）の1〜60か月の流れが強い半分の通貨を買い、弱い半分を売る120通りを、値動きの大きさの逆数で合成（OECD の経済指標、毎月入れ替え）。論文のデータは2017年3月までなので、2017年4月以降だけで判定。累積（1が起点）とシャープはコスト控除後。論文との違い：生産者物価なし（OECD が公表をやめた）、8通貨、フォワードの代わりに政策金利。${used.length ? `四半期の指標を使う通貨：${used.join("・")}。` : ""}キャリーとの日次相関 ${sh(rf.corr_carry)}（同じ方向に賭けている部分が大きい）。${lw ? `${ymd(lw.date)} の配分（資産に対する割合、残りは円）：買い ${legs(true) || "なし"}／売り ${legs(false) || "なし"}。` : ""}合格したので、次は別の事前登録でフォワード（ペーパー）で確かめる。`;
+    $("#em-note").innerHTML = `景気（鉱工業生産・小売販売・失業率）とインフレ（消費者物価）の1〜60か月の流れが強い半分の通貨を買い、弱い半分を売る120通りを、値動きの大きさの逆数で合成（OECD の経済指標、毎月入れ替え）。論文のデータは2017年3月までなので、2017年4月以降だけで判定。累積（1が起点）とシャープはコスト控除後。論文との違い：生産者物価なし（OECD が公表をやめた）、8通貨、フォワードの代わりに政策金利。${used.length ? `四半期の指標を使う通貨：${used.join("・")}。` : ""}キャリーとの日次相関 ${sh(rf.corr_carry)}（同じ方向に賭けている部分が大きい）。${lw ? `${ymd(lw.date)} の配分（資産に対する割合、残りは円）：買い ${legs(true) || "なし"}／売り ${legs(false) || "なし"}。` : ""}${ERT ? `当時の公表値（OECD の改定履歴、${ERT.reference.editions[0].slice(0, 4)}〜${ERT.reference.editions[1].slice(0, 4)}年の各月の版）で景気の指標を置き換えたやり直しは${ERT.result.pass ? "合格" : "不合格"}（改定後の値との日次相関 ${sh(ERT.reference.corr_v1)}、景気だけのシャープ ${sh(ERT.reference.activity_sharpe)}／改定後 ${sh(ERT.reference.v1_activity_sharpe)}）。` : ""}合格したので、FX タブでフォワード（fx_econmom_fwd_v1）を記録中。`;
   }
 
   function renderMl() {
