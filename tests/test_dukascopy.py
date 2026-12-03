@@ -78,6 +78,7 @@ def test_fetch_month_404_empty_and_retry(monkeypatch):
     assert "fx-paper-trader" in s.headers[0]["User-Agent"]
     with pytest.raises(RuntimeError):
         DK.fetch_month(_Session([429] * 4), "USDJPY", 2004, 2)
+    assert DK.fetch_month(_Session([503, 200]), "USDJPY", 2004, 2) == b"data"  # throttled once
 
 
 def _synthetic_hours(start: str, end: str, bump: float) -> pd.DataFrame:

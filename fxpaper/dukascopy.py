@@ -62,9 +62,9 @@ def fetch_month(session, symbol: str, year: int, month: int, side: str = "BID", 
             resp = session.get(url, headers={"User-Agent": UA}, timeout=60)
             if resp.status_code == 404:
                 return b""
-            if resp.status_code in (403, 429):
+            if resp.status_code in (403, 429, 503):  # throttled: back off and try again, slowly
                 last = RuntimeError(f"HTTP {resp.status_code}")
-                time.sleep(30 * (i + 1))
+                time.sleep(60 * (i + 1))
                 continue
             resp.raise_for_status()
             return resp.content
@@ -75,7 +75,7 @@ def fetch_month(session, symbol: str, year: int, month: int, side: str = "BID", 
 
 
 def fetch_hours(symbol: str, start: tuple[int, int], end: tuple[int, int], side: str = "BID",
-                pause: float = 0.5, log=print) -> pd.DataFrame:
+                pause: float = 2.0, log=print) -> pd.DataFrame:
     """Hourly candles for every month from start=(year, month) to end, inclusive."""
     import requests
 
@@ -86,7 +86,7 @@ def fetch_hours(symbol: str, start: tuple[int, int], end: tuple[int, int], side:
             raw = fetch_month(s, symbol, y, m, side)
             df = decode_hours(raw, y, m)
             frames.append(df)
-            if m == 1 or (y, m) == end:
+            if m == 1 or (y, m) == end or not frames[:-1]:
                 log(f"[dukascopy] {symbol} {y}-{m:02d}: {len(df)} hours ({len(raw)} bytes)")
             time.sleep(pause)
             y, m = (y + 1, 1) if m == 12 else (y, m + 1)
