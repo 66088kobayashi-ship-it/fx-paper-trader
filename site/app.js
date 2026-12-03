@@ -41,6 +41,8 @@
   let PP = null, ppChart = null, ppLines = null;
   let AL = null, alChart = null, alLines = null;
   let GT = null, gtChart = null, gtLine = null;
+  let ML = null, mlChart = null, mlLines = null;
+  let RPL = null, rpChart = null, rpLines = null;
   let rs = { lb: null, side: null, sel: null, target: "usdjpy" };
   let pfChart = null, pfSeries = null;
 
@@ -349,6 +351,7 @@
     } catch (_) {
       E = null;
     }
+    [ML, RPL] = await Promise.all([getJSON("research/ml.json"), getJSON("research/replicate.json")]);
     try {
       const r = await fetch(`research/research.json?t=${Date.now()}`, { cache: "no-store" });
       if (!r.ok) throw new Error(r.status);
@@ -416,6 +419,8 @@
       lines.unshift(`<b>事前登録したETFトレンドフォロー</b>（${ymd(E.periods.main[0])}〜${ymd(E.periods.main[1])}）：A 売買両方は${ok(va)}（シャープ ${sh(A.sharpe)}、最大DD ${pct(A.max_dd, false, 0)}）、B 買いのみは${ok(vb)}（シャープ ${sh(Bm.sharpe)}、60/40は ${sh(E.bench.sixty40.main.sharpe)}）。`);
     }
     if (pastLine) lines.unshift(pastLine);
+    if (RPL) lines.unshift(`<b>論文の予測ルール4つ</b>（ドルキャリー・FOMC発表日・通貨バリュー・ゴトー日を、論文の期間の後で検証）：${RPL.any_pass ? '<b class="pass">合格あり</b>' : '<b class="fail">すべて不合格</b>'}。ゴトー日は論文と逆向きだったため、売りをフォワードで記録中（FX タブ）。`);
+    if (ML) lines.unshift(`<b>機械学習フィルター</b>（fx_mom_v1 の候補を LightGBM で選別）：${ML.pass ? '<b class="pass">合格</b>' : '<b class="fail">不合格</b>'}。予測の当たり具合は AUC ${num(ML.reference.auc, 2)}（0.5 がでたらめと同じ）。`);
     $("#rs-verdict").innerHTML = lines.map((x) => `<p>${x}</p>`).join("");
 
     // variants
@@ -442,6 +447,8 @@
         <div><span>平均R</span><b>${x.avg_r == null ? "—" : sh(x.avg_r)}</b></div></div>`;
     }).join("");
 
+    renderReplicate();
+    renderMl();
     renderPortfolio();
     renderEtf();
     renderPast();
@@ -647,6 +654,60 @@
     $("#ep-past-table").innerHTML = `<tr><th></th><th>シャープ</th><th>前半 / 後半</th><th>最大DD</th></tr>` +
       rows.map(([t, x]) => `<tr><td>${t}</td><td><b>${sh(x.main.sharpe)}</b></td><td><small>${sh(x.h1.sharpe)} / ${sh(x.h2.sharpe)}</small></td><td>${pct(x.main.max_dd, false, 0)}</td></tr>`).join("");
     $("#ep-past-note").innerHTML = `事前登録の判定：${PP.verdict.pass ? '<b class="pass">合格</b>' : '<b class="fail">不合格</b>'}（一度も見ていない期間）。ただし当時はETFがないため指数などで代用し、為替は金利差を含まない。トレンド部分の効果はこの時代のほうがずっと大きかった（A単体のシャープ ${sh(R2.A.main.sharpe)}、2007〜2023年は ${E ? sh(E.results.A.main.sharpe) : "—"}）。詳細は「検証」タブ。`;
+  }
+
+  // ---------- fx_replicate_v1 / fx_meta_v1 (research tab)
+  const bp = (v) => (v == null ? "—" : `${sign(v)}${Math.abs(v).toFixed(1)}bp`);
+  const RP_NAME = { H1: "ドルキャリー", H2: "FOMC発表日", H3: "通貨バリュー", H4: "ゴトー日の買い" };
+  function renderReplicate() {
+    $("#rp-card").hidden = !RPL;
+    if (!RPL) return;
+    const X = RPL.results;
+    $("#rp-sub").textContent = `論文の期間の後・事前登録 fx_replicate_v1・${jst(RPL.generated_at)} 計算`;
+    $("#rp-verdict").innerHTML = ["H1", "H2", "H3", "H4"].map((h) => {
+      const x = X[h];
+      const detail = h === "H2" ? `1回 ${bp(x.mean_event_bps)}（コスト前 ${bp(x.mean_event_gross_bps)}）・${x.n_events}回`
+        : h === "H4" ? `1回 ${sen(x.mean_event_pips)}・勝率 ${pct(x.win_rate, false, 0)}・${x.n_events}回`
+        : `年率 ${pct(x.ann_return, true, 1)}・最大DD ${pct(x.max_dd, false, 0)}`;
+      return `<div class="vd"><h3>${RP_NAME[h]}<span class="badge ${x.pass ? "ok" : "ng"}">${x.pass ? "合格" : "不合格"}</span></h3><ul>
+        <li><span>シャープ</span><b class="${cls(x.sharpe)}">${sh(x.sharpe)}</b></li>
+        <li><span>前半 / 後半</span><b><small>${sh(x.sharpe_h1)} / ${sh(x.sharpe_h2)}</small></b></li>
+        <li><span>p（補正後）</span><b>${num(x.p_holm, 2)}</b></li>
+        <li><span>${ymd(x.start)}〜</span><b><small>${detail}</small></b></li></ul></div>`;
+    }).join("");
+    if (!rpChart) {
+      rpChart = LC.createChart($("#rp-chart"), { ...base, timeScale: { ...base.timeScale, fixRightEdge: true }, handleScroll: false, handleScale: false });
+      const fmt = { type: "custom", minMove: 0.001, formatter: (v) => v.toFixed(2) };
+      rpLines = ["#338ced", "#e76624", "#00a888"].map((color) => rpChart.addSeries(LC.LineSeries, { color, lineWidth: 2, priceLineVisible: false, priceFormat: fmt }));
+    }
+    ["H1", "H2", "H3"].forEach((h, i) => rpLines[i].setData(RPL.equity[h] || []));
+    rpChart.timeScale().fitContent();
+    const ins = (h) => (X[h].in_sample ? `${sh(X[h].in_sample.sharpe)}（${X[h].in_sample.period[0].slice(0, 4)}〜${X[h].in_sample.period[1].slice(0, 4)}）` : "—");
+    $("#rp-note").innerHTML = `論文：ドルキャリー Lustig ほか（2014、データ 1983〜2010年）、FOMC Mueller ほか（2017、1994〜2010年）、通貨バリュー Asness ほか（2013、〜2011年）、ゴトー日 秋山ほか（2021、2003〜2019年）。どれも論文のルールを変えず、論文の期間より後のデータだけで判定し、4つ同時に検定したので Holm 法で補正。シャープと累積（グラフ、1が起点）はコスト控除後。論文の期間と重なる部分（参考）のシャープ：ドルキャリー ${ins("H1")}、通貨バリュー ${ins("H3")}。ゴトー日は、ゴトー日以外の日（${sen(X.H4.other_days_mean_pips)}・${X.H4.other_days_n}日）と比べて逆向きに下がっていたため、売りを gotobi_short_v1 として 2026/12/04 から記録中。`;
+  }
+
+  function renderMl() {
+    $("#ml-card").hidden = !ML;
+    if (!ML) return;
+    const f = ML.filtered, u = ML.unfiltered, n = ML.null, ref = ML.reference;
+    $("#ml-sub").textContent = `8ペア・${ymd(ML.period.start)}〜${ymd(ML.period.end)}・事前登録 fx_meta_v1`;
+    $("#ml-verdict").innerHTML = `<div class="vd wide"><h3>fx_mom_v1 の候補を LightGBM で選別<span class="badge ${ML.pass ? "ok" : "ng"}">${ML.pass ? "合格" : "不合格"}</span></h3><ul>${ML.criteria.map((c) => `<li><span>${c.pass ? "✓" : "✗"} ${esc(c.label)}</span></li>`).join("")}</ul></div>`;
+    $("#ml-kpis").innerHTML = [
+      kpi("シャープ（フィルター後）", sh(f.sharpe), cls(f.sharpe), `フィルターなし ${sh(u.sharpe)}`),
+      kpi("採用したトレード", `${f.n_trades}回`, "", `候補の ${pct(ML.accept_rate, false, 1)}・なしなら ${u.n_trades}回`),
+      kpi("予測の当たり具合", `AUC ${num(ref.auc, 2)}`, ref.auc != null && ref.auc < 0.5 ? "down" : "", "0.5 = でたらめと同じ"),
+      kpi("ランダムに選んだ場合", `${pct(n.beat, false, 0)}に勝ち`, "", `同じ採用率で${n.runs}回・中央値 ${sh(n.median)}`),
+    ].join("");
+    if (!mlChart) {
+      mlChart = LC.createChart($("#ml-chart"), { ...base, timeScale: { ...base.timeScale, fixRightEdge: true }, handleScroll: false, handleScale: false });
+      const fmt = { type: "custom", minMove: 1, formatter: (v) => `${Math.round(v / 1e4)}万` };
+      mlLines = ["#e76624", "#00a888"].map((color) => mlChart.addSeries(LC.LineSeries, { color, lineWidth: 2, priceLineVisible: false, priceFormat: fmt }));
+    }
+    mlLines[0].setData(ML.equity.filtered); mlLines[1].setData(ML.equity.unfiltered);
+    mlChart.timeScale().fitContent();
+    $("#ml-q").innerHTML = `<tr><th>予測確率</th><th>回数</th><th>勝率</th><th>平均R</th></tr>` +
+      ref.quintiles.map((q) => `<tr><td>${num(q.p_lo, 2)}〜${num(q.p_hi, 2)}</td><td>${q.n}</td><td>${pct(q.win, false, 0)}</td><td class="${cls(q.avg_r)}"><b>${sh(q.avg_r)}</b></td></tr>`).join("");
+    $("#ml-note").innerHTML = `候補 ${ML.n_candidates.main} 回を、その時点で決済済みの過去の候補だけで毎年学習したモデルで判定（未来の情報は使わない）。シャープがフィルターなしより良く見えるのは、ほとんど取引しなかったため。予測確率が高い候補ほど平均R が悪く、過去に見つけたパターンがその後の期間では逆に出た。グラフは8ペアの合計（各ペア100万円）。`;
   }
 
   function renderPast() {

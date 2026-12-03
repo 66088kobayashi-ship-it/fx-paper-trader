@@ -127,6 +127,25 @@
     <div id="rs-verdict" class="verdict"></div>
   </section>
 
+  <section class="card" data-view="research" hidden id="rp-card">
+    <h2>論文の予測ルール4つ <small id="rp-sub"></small></h2>
+    <div class="verdicts" id="rp-verdict"></div>
+    <div class="legend"><span><i class="sw s1"></i>ドルキャリー</span><span><i class="sw s2"></i>FOMC発表日</span><span><i class="sw s3"></i>通貨バリュー</span></div>
+    <div id="rp-chart" class="chart small"></div>
+    <p class="note" id="rp-note"></p>
+  </section>
+
+  <section class="card" data-view="research" hidden id="ml-card">
+    <h2>機械学習フィルター <small id="ml-sub"></small></h2>
+    <div class="verdicts" id="ml-verdict"></div>
+    <div class="kpis small-kpis" id="ml-kpis"></div>
+    <div class="legend"><span><i class="sw s2"></i>フィルター後</span><span><i class="sw s3"></i>フィルターなし</span></div>
+    <div id="ml-chart" class="chart small"></div>
+    <h3 class="sub">予測確率の高さ別の成績（参考）</h3>
+    <table class="pairs" id="ml-q"></table>
+    <p class="note" id="ml-note"></p>
+  </section>
+
   <section class="card" data-view="research" hidden id="past-card">
     <h2>v2 を過去期間で検証 <small>1975〜2006・事前登録 v2-past</small></h2>
     <div class="verdicts" id="past-verdict"></div>
