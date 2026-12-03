@@ -97,7 +97,7 @@ def parse_sdmx_csv(text: str, source: str = "KEI") -> pd.DataFrame:
 parse_kei_csv = parse_sdmx_csv
 
 
-def _get(flow: str, key: str, start: str, source: str, errors: list, retries: int = 3) -> pd.DataFrame | None:
+def _get(flow: str, key: str, start: str, source: str, errors: list, retries: int = 3, parser=None) -> pd.DataFrame | None:
     import requests
 
     for i in range(retries):
@@ -106,7 +106,7 @@ def _get(flow: str, key: str, start: str, source: str, errors: list, retries: in
             resp = requests.get(DATA_URL.format(flow=flow, key=key), params=params,
                                 headers={"User-Agent": UA, "Accept": "text/csv"}, timeout=180)
             resp.raise_for_status()
-            long = parse_sdmx_csv(resp.text, source)
+            long = parser(resp.text) if parser else parse_sdmx_csv(resp.text, source)
             if long.empty:
                 raise RuntimeError("no rows")
             print(f"[econmom] {source} {key[:70]}: {len(long)} rows")
@@ -263,13 +263,17 @@ def sort_weights(score: np.ndarray) -> np.ndarray:
     return w
 
 
-def sub_weights(pan: dict, sig_months: list[str]) -> tuple[np.ndarray, list[tuple[str, int]]]:
+def sub_weights(pan: dict, sig_months: list[str], override: dict | None = None) -> tuple[np.ndarray, list[tuple[str, int]]]:
     """Array (n_signals, n_sub, 8) of sub-portfolio target weights and the
-    (index, h) label of each sub-portfolio."""
+    (index, h) label of each sub-portfolio. override: index -> array
+    (n_signals, max(HORIZONS), 8) of trends used instead of the panel's."""
     labels = [(ix, h) for ix in INDICES for h in HORIZONS]
     out = np.zeros((len(sig_months), len(labels), len(CY.CCYS)))
     for j, (ix, h) in enumerate(labels):
-        tr = index_trend(pan, ix, h).reindex(sig_months).to_numpy()
+        if override and ix in override:
+            tr = override[ix][:, h - 1, :]
+        else:
+            tr = index_trend(pan, ix, h).reindex(sig_months).to_numpy()
         for s in range(len(sig_months)):
             out[s, j] = sort_weights(tr[s])
     return out, labels
@@ -331,3 +335,121 @@ def signal_positions(index: pd.Index) -> np.ndarray:
     mask = np.array(CY.signal_days(index, "M"), dtype=bool)
     mask[-1] = False
     return np.flatnonzero(mask)
+
+
+# ------------------------------------------------------------------ real-time vintages (fx_econmom_rt_v1)
+REV_FLOW = "OECD.SDD.STES,DSD_STES_REVISIONS@DF_STES_REVISIONS,4.0"
+AVAIL_URL = "https://sdmx.oecd.org/public/rest/availableconstraint/{flow}/all"
+# activity component -> (MEASURE, UNIT_MEASURE, ACTIVITY candidates in order)
+REV_COMPONENTS = {"ip": ("PRVM", "IX", ("BTE", "C")), "retail": ("TOVM", "IX", ("G47",)), "unemp": ("UNEMP", "PT_LF", ("_T",))}
+REV_AREAS = {**AREAS, "EUR": ["EA20", "EA19", "EA18", "EA17", "EA", "EA11"]}
+
+
+def parse_rev_csv(text: str) -> pd.DataFrame:
+    """SDMX-CSV of the revisions database -> edition, area, freq, measure, unit, activity, period, value."""
+    df = pd.read_csv(io.StringIO(text), dtype=str)
+    cols = {c.upper(): c for c in df.columns}
+    names = ["EDITION", "REF_AREA", "FREQ", "MEASURE", "UNIT_MEASURE", "ACTIVITY", "TIME_PERIOD", "OBS_VALUE"]
+    out = df[[_pick(cols, n) for n in names]].copy()
+    out.columns = ["edition", "area", "freq", "measure", "unit", "activity", "period", "value"]
+    for c in out.columns[:-2]:
+        out[c] = out[c].astype(str).str.split(":").str[0].str.strip()
+    out["value"] = pd.to_numeric(out["value"], errors="coerce")
+    return out.dropna(subset=["value"]).reset_index(drop=True)
+
+
+def rev_editions() -> list[str]:
+    """Edition codes (YYYYMM) of the revisions database, from its availability constraint."""
+    import re
+
+    import requests
+
+    resp = requests.get(AVAIL_URL.format(flow=REV_FLOW), headers={"User-Agent": UA}, timeout=120)
+    resp.raise_for_status()
+    m = re.search(r'id="EDITION"(.*?)</(?:\w+:)?KeyValue>', resp.text, re.S)
+    if not m:
+        raise RuntimeError("EDITION codes not found in the availability constraint")
+    return sorted(set(re.findall(r"<(?:\w+:)?Value>(\d{6})</(?:\w+:)?Value>", m.group(1))))
+
+
+def fetch_revisions(first: str = "200601", block: int = 36, lookback_years: int = 6) -> pd.DataFrame:
+    """Activity series of every edition from `first` on: per component, blocks of
+    `block` editions, each with periods from `lookback_years` before the block."""
+    eds = [e for e in rev_editions() if e >= first]
+    if not eds:
+        raise RuntimeError("no editions")
+    areas = "+".join(sorted({a for v in REV_AREAS.values() for a in v}))
+    frames, errors = [], []
+    for comp, (m, u, acts) in REV_COMPONENTS.items():
+        for i in range(0, len(eds), block):
+            part = eds[i:i + block]
+            key = f"{areas}.M+Q.{m}.{u}.{'+'.join(acts)}.{'+'.join(part)}"
+            got = _get(REV_FLOW, key, f"{int(part[0][:4]) - lookback_years}-01", "REV", errors, parser=parse_rev_csv)
+            if got is None:
+                raise RuntimeError(f"revisions fetch failed for {comp} {part[0]}..{part[-1]}: " + " | ".join(errors[-2:]))
+            frames.append(got)
+            time.sleep(2)
+    return pd.concat(frames, ignore_index=True).drop_duplicates()
+
+
+def _rev_index(rev: pd.DataFrame) -> dict:
+    """edition -> {(area, freq, measure, unit, activity): Series by reference month}."""
+    out = {}
+    for (ed, area, freq, m, u, a), g in rev.groupby(["edition", "area", "freq", "measure", "unit", "activity"], sort=False):
+        s = pd.Series(g["value"].to_numpy(), index=[_ref_month(p, freq) for p in g["period"]])
+        s = s[~s.index.duplicated(keep="last")].sort_index()
+        out.setdefault(ed, {})[(area, freq, m, u, a)] = s[s > 0]
+    return out
+
+
+def rt_pick(series: dict, ccy: str, comp: str, month: str):
+    """First candidate in an edition (monthly before quarterly, areas and activities
+    in order) with a usable value at the end of `month`: (Series, freq, label) or None."""
+    m, u, acts = REV_COMPONENTS[comp]
+    one = pd.Index([month])
+    for freq in ("M", "Q"):
+        for area in REV_AREAS[ccy]:
+            for a in acts:
+                s = series.get((area, freq, m, u, a))
+                if s is None or s.empty:
+                    continue
+                if np.isfinite(asof(s, freq, one).iloc[0]):
+                    return s, freq, f"{area}/{freq}/{a}"
+    return None
+
+
+def rt_activity(rev: pd.DataFrame, sig_months: list[str]) -> tuple[np.ndarray, dict]:
+    """Activity trends (n_signals, max(HORIZONS), 8) where month t uses the edition
+    published in t (the latest edition for months after it); both ends of each
+    trend come from that edition. Also returns edition and series used per month."""
+    H = max(HORIZONS)
+    idx = _rev_index(rev)
+    eds = sorted(idx)
+    out = np.full((len(sig_months), H, len(CY.CCYS)), np.nan)
+    info = {}
+    for i, t in enumerate(sig_months):
+        want = t.replace("-", "")
+        prior = [e for e in eds if e <= want]
+        if not prior:
+            continue
+        ed = prior[-1]
+        months = pd.period_range(pd.Period(t, "M") - H, pd.Period(t, "M"), freq="M").strftime("%Y-%m")
+        parts, used = [], {}
+        for comp in INDICES["activity"]:
+            mat = np.full((H, len(CY.CCYS)), np.nan)
+            for k, ccy in enumerate(CY.CCYS):
+                hit = rt_pick(idx[ed], ccy, comp, t)
+                if hit is None:
+                    continue
+                s, freq, label = hit
+                lv = np.log(asof(s, freq, months).to_numpy())
+                if comp in INVERSE:
+                    lv = -lv
+                mat[:, k] = lv[-1] - lv[-1 - np.arange(1, H + 1)]
+                used[f"{ccy}/{comp}"] = label
+            parts.append(mat)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=RuntimeWarning)
+            out[i] = np.nanmean(np.stack(parts), axis=0)
+        info[t] = {"edition": ed, "used": used}
+    return out, info
