@@ -371,12 +371,17 @@ def test_health_ok_and_stale(tmp_path):
     (tmp_path / "state" / "paper_state.json").write_text(json.dumps({"last_bar": "2026-12-09"}))
     (tmp_path / "state" / "etf_paper.json").write_text(json.dumps({"last_date": "2026-12-08"}))
     (tmp_path / "state" / "gotobi_paper.json").write_text(json.dumps({"last_day": "2026-12-09"}))
-    good = {"update.yml": 1, "etf-paper.yml": 20, "research.yml": 50, "gotobi-paper.yml": 20}
+    (tmp_path / "state" / "econmom_paper.json").write_text(json.dumps({"last_date": "2026-12-09", "pending": None}))
+    good = {"update.yml": 1, "etf-paper.yml": 20, "research.yml": 50, "gotobi-paper.yml": 20, "econmom-paper.yml": 20}
     hard, soft = health.run_checks(now, "o/r", None, api=_fake_api(good, 0.5, now), probe=lambda u: (True, ""), root=tmp_path)
     assert hard == [] and soft == []
     bad = {**good, "update.yml": 7}
     hard, soft = health.run_checks(now, "o/r", None, api=_fake_api(bad, 6, now), probe=lambda u: (False, "403"), root=tmp_path)
     assert len(hard) == 2 and soft == []  # stale workflow + stale dashboard
+    (tmp_path / "state" / "econmom_paper.json").write_text(json.dumps(
+        {"last_date": "2026-12-09", "pending": {"month": "2026-11", "since": "2026-12-03T02:00:00+00:00", "error": "HTTPError"}}))
+    hard, soft = health.run_checks(now, "o/r", None, api=_fake_api(good, 0.5, now), probe=lambda u: (True, ""), root=tmp_path)
+    assert len(hard) == 1 and "判定" in hard[0]
 
 
 # ---------------------------------------------------------------- M2 trading (fake broker)

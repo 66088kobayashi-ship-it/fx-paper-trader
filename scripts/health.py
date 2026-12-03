@@ -16,9 +16,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = [("update.yml", "FX 毎時更新", 3), ("etf-paper.yml", "ETF 日次記録", 80), ("research.yml", "週次の検証", 24 * 8),
-             ("gotobi-paper.yml", "ゴトー日の記録", 80)]
+             ("gotobi-paper.yml", "ゴトー日の記録", 80), ("econmom-paper.yml", "経済モメンタムの記録", 80)]
 ETF_START = "2026-12-02"
 GOTOBI_START = "2026-12-04"
+ECONMOM_START = "2026-12-03"
 
 
 def http_json(url: str, token: str | None = None, timeout: int = 30):
@@ -77,6 +78,18 @@ def run_checks(now: datetime, repo: str, token: str | None, api=http_json, probe
                 hard.append(f"ゴトー日の記録の最新が {gt['last_day']}（{age} 日前）")
         elif today > date.fromisoformat(GOTOBI_START) + timedelta(days=4):
             hard.append("ゴトー日の記録がまだ始まっていない（開始から4日以上経過）")
+    em_p = root / "state" / "econmom_paper.json"
+    if em_p.exists():
+        em = json.loads(em_p.read_text())
+        if em.get("last_date"):
+            age = (today - date.fromisoformat(em["last_date"])).days
+            if age > 6:
+                hard.append(f"経済モメンタムの記録の最新が {em['last_date']}（{age} 日前）")
+        elif today > date.fromisoformat(ECONMOM_START) + timedelta(days=5):
+            hard.append("経済モメンタムの記録がまだ始まっていない（開始から5日以上経過）")
+        pend = em.get("pending")
+        if pend and (now - parse(pend["since"])).total_seconds() > 3 * 86400:
+            hard.append(f"経済モメンタムの {pend['month']} 月末の判定が3日以上できていない（{pend.get('error', '')[:80]}）")
     # 2b) Alpaca paper trading (M2), once configured
     alp = root / "site" / "research" / "alpaca.json"
     if alp.exists():

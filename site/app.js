@@ -41,6 +41,7 @@
   let PP = null, ppChart = null, ppLines = null;
   let AL = null, alChart = null, alLines = null;
   let GT = null, gtChart = null, gtLine = null;
+  let EF = null, efChart = null, efLine = null;
   let ML = null, mlChart = null, mlLines = null;
   let RPL = null, rpChart = null, rpLines = null;
   let EMO = null, emChart = null, emLines = null;
@@ -319,6 +320,7 @@
     if (tab === "etf") { renderHeader(); return renderEtfPaper(); }
     if (tab === "research") { renderHeader(); return renderResearch(); }
     renderGotobi();
+    renderEconFwd();
     if (!D) return;
     renderHeader();
     const S = D[mode];
@@ -602,7 +604,7 @@
   }
 
   async function loadEtfPaper() {
-    [EP, E, PP, AL, GT] = await Promise.all([getJSON("research/etf_paper.json"), getJSON("research/etf.json"), getJSON("research/past.json"), getJSON("research/alpaca.json"), getJSON("research/gotobi_paper.json")]);
+    [EP, E, PP, AL, GT, EF] = await Promise.all([getJSON("research/etf_paper.json"), getJSON("research/etf.json"), getJSON("research/past.json"), getJSON("research/alpaca.json"), getJSON("research/gotobi_paper.json"), getJSON("research/econmom_paper.json")]);
   }
 
   const CLS = { SPY: "株式", IWM: "株式", EFA: "株式", EEM: "株式", EWJ: "株式", TLT: "債券", IEF: "債券", LQD: "債券", TIP: "債券", EMB: "債券",
@@ -875,6 +877,58 @@
 
   // ---------- gotobi_short_v1 forward (FX tab)
   const sen = (v, s = true) => (v == null ? "—" : `${s ? sign(v) : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}銭`);
+  function renderEconFwd() {
+    $("#ef-rules").innerHTML = [
+      `<b>中身</b>：景気（鉱工業生産・小売販売・失業率）とインフレ（消費者物価）の1〜60か月の流れが強い半分の通貨を買い、弱い半分を売る120通りを、値動きの大きさの逆数で合成（8通貨・円建て）。2017〜2026年の検証で合格（シャープ 0.44）`,
+      `<b>判定</b>：月の最後の平日が過ぎたあとの最初の実行（平日10時53分ごろ）で、その時点で公表されている OECD のデータで計算。新しい配分はその日（ロンドンの日付）の終値から`,
+      `<b>記録</b>：日足が確定するたびに損益（為替の値動き＋金利差−コスト）を追記し、過去は書き換えない。元本100万円`,
+      `<b>評価</b>：2028/12/31 にシャープが −0.5 未満なら中止。2029/12/31 にシャープ > 0 なら続ける（3年では効果の有無までは判定できない）`,
+      `<b>事前登録</b>：<a href="${preregUrl()}" target="_blank" rel="noopener">PREREGISTRATION.md</a>`,
+    ].map((x) => `<li>${x}</li>`).join("");
+    if (!EF) {
+      $("#ef-sub").textContent = "フォワード";
+      ["#ef-kpis", "#ef-w"].forEach((q) => ($(q).innerHTML = ""));
+      $("#ef-chart").style.display = "none";
+      $("#ef-note").textContent = "記録を読み込めませんでした。";
+      return;
+    }
+    const cur = EF.current, s = EF.stats || {};
+    const legs = (pos) => (cur ? Object.entries(cur.weights).filter(([k, v]) => k !== "JPY" && (pos ? v > 0.005 : v < -0.005))
+      .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([k, v]) => `${k} ${Math.round(Math.abs(v) * 100)}%`).join("・") : "");
+    $("#ef-sub").textContent = EF.last_date ? `${ymd(EF.equity[0].time)}〜${ymd(EF.last_date)}・${EF.equity.length}日` : "フォワード・記録開始前";
+    $("#ef-kpis").innerHTML = [
+      kpi("損益（開始から）", pct(EF.nav - 1, true, 2), cls(EF.nav - 1), EF.last_date ? `${yen(EF.pnl_yen, true)}（元本100万円）` : "まだ記録なし"),
+      kpi("シャープ", sh(s.sharpe), cls(s.sharpe), s.n >= 20 ? `${s.n}日・年率 ${pct(s.ann_return, true, 1)}` : "20日分たまったら表示"),
+      kpi("いまの配分", cur ? `${ymd(cur.month)}末の判定` : "—", "", cur ? `買い ${legs(true) || "なし"}／売り ${legs(false) || "なし"}` : ""),
+      kpi("次の判定", ymd(EF.next_decision), EF.pending ? "down" : "", EF.pending ? `⚠ ${ymd(EF.pending.month)}末の判定待ち（データ取得に失敗）` : "月末のあとの最初の実行"),
+    ].join("");
+    const show = EF.equity.length >= 2;
+    $("#ef-chart").style.display = show ? "" : "none";
+    if (show) {
+      if (!efChart) {
+        efChart = LC.createChart($("#ef-chart"), { ...base, timeScale: { ...base.timeScale, fixRightEdge: true }, handleScroll: false, handleScale: false });
+        efLine = efChart.addSeries(LC.BaselineSeries, {
+          baseValue: { type: "price", price: 0 },
+          topLineColor: C.up, topFillColor1: "rgba(34,197,94,0.28)", topFillColor2: "rgba(34,197,94,0.02)",
+          bottomLineColor: C.down, bottomFillColor1: "rgba(239,68,68,0.02)", bottomFillColor2: "rgba(239,68,68,0.28)",
+          lineWidth: 2, priceLineVisible: false, priceFormat: { type: "custom", minMove: 0.01, formatter: (v) => v.toFixed(2) + "%" },
+        });
+      }
+      efLine.setData(EF.equity.map((x) => ({ time: x.time, value: (x.value - 1) * 100 })));
+      efChart.timeScale().fitContent();
+    }
+    $("#ef-w").innerHTML = cur
+      ? `<tr><th>通貨</th><th>配分（資産に対する割合）</th></tr>` +
+        Object.entries(cur.weights).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${k}${k === "JPY" ? "（口座の通貨）" : ""}</td><td class="${cls(v)}"><b>${v > 0 ? "買い" : v < 0 ? "売り" : "—"} ${pct(Math.abs(v), false, 1)}</b></td></tr>`).join("")
+      : "";
+    const sm = EF.sum || {};
+    const dr = cur && cur.drift_of_earlier && cur.drift_of_earlier.length ? `前の月の配分を最新のデータで作り直すと、平均 ${pct(cur.drift_of_earlier.reduce((t, x) => t + x.half_l1, 0) / cur.drift_of_earlier.length, false, 1)} 入れ替わる（データの改定の影響）。` : "";
+    $("#ef-note").innerHTML = cur
+      ? `${ymd(cur.month)}末の判定は ${jst(EF.signals[EF.signals.length - 1].decided_at)} に計算し、${ymd(cur.effective_after)} の終値から適用。` +
+        (EF.last_date ? `損益の内訳：為替 ${pct(sm.spot, true, 2)}・金利差 ${pct(sm.carry, true, 2)}・コスト ${pct((sm.fee || 0) + (sm.cost || 0), true, 2)}。` : "") + dr
+      : "最初の判定（2026年11月末）を待っています。";
+  }
+
   function renderGotobi() {
     $("#gt-rules").innerHTML = [
       `<b>ゴトー日</b>：毎月5・10・15・20・25・30日（2月は末日）。銀行の休業日（土日・祝日・12/31〜1/3）なら前の営業日`,

@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TARGETS = ["update.yml", "etf-paper.yml", "gotobi-paper.yml", "health.yml", "research.yml"]
+TARGETS = ["update.yml", "etf-paper.yml", "gotobi-paper.yml", "econmom-paper.yml", "health.yml", "research.yml"]
 GRACE = timedelta(minutes=10)  # give GitHub's own trigger a head start
 LOOKBACK = timedelta(days=8)  # covers the weekly research slot
 API = "https://api.github.com"
