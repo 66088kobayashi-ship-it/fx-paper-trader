@@ -1,0 +1,258 @@
+{
+ "name": "fx_econmom_fwd_v1",
+ "fingerprint": "621caeb3d039",
+ "start": "2026-12-03",
+ "signals": [
+  {
+   "month": "2026-11",
+   "signal_day": "2026-11-30",
+   "decided_at": "2026-12-03T08:25:01+00:00",
+   "effective_after": "2026-12-03",
+   "weights": {
+    "USD": 0.101492,
+    "EUR": 0.047423,
+    "GBP": 0.140374,
+    "AUD": -0.068053,
+    "NZD": -0.037934,
+    "CAD": -0.005012,
+    "CHF": -0.192614,
+    "JPY": 0.014324
+   },
+   "series": [
+    {
+     "ccy": "AUD",
+     "comp": "cpi",
+     "src": "KEI/AUS/Q",
+     "ref": "2026-06",
+     "last": "2026-09"
+    },
+    {
+     "ccy": "AUD",
+     "comp": "ip",
+     "src": "KEI/AUS/Q",
+     "ref": "2026-06",
+     "last": "2026-09"
+    },
+    {
+     "ccy": "AUD",
+     "comp": "retail",
+     "src": "KEI/AUS/Q",
+     "ref": "2025-06",
+     "last": "2025-06"
+    },
+    {
+     "ccy": "AUD",
+     "comp": "unemp",
+     "src": "KEI/AUS/M",
+     "ref": "2026-09",
+     "last": "2026-10"
+    },
+    {
+     "ccy": "CAD",
+     "comp": "cpi",
+     "src": "KEI/CAN/M",
+     "ref": "2026-09",
+     "last": "2026-10"
+    },
+    {
+     "ccy": "CAD",
+     "comp": "ip",
+     "src": "KEI/CAN/M",
+     "ref": "2026-08",
+     "last": "2026-08"
+    },
+    {
+     "ccy": "CAD",
+     "comp": "retail",
+     "src": "KEI/CAN/M",
+     "ref": "2026-09",
+     "last": "2026-09"
+    },
+    {
+     "ccy": "CAD",
+     "comp": "unemp",
+     "src": "KEI/CAN/M",
+     "ref": "2026-09",
+     "last": "2026-10"
+    },
+    {
+     "ccy": "CHF",
+     "comp": "cpi",
+     "src": "CPI18/CHE/M",
+     "ref": "2026-09",
+     "last": "2026-10"
+    },
+    {
+     "ccy": "CHF",
+     "comp": "ip",
+     "src": "KEI/CHE/M",
+     "ref": "2026-09",
+     "last": "2026-09"
+    },
+    {
+     "ccy": "CHF",
+     "comp": "retail",
+     "src": "KEI/CHE/M",
+     "ref": "2026-09",
+     "last": "2026-09"
+    },
+    {
+     "ccy": "CHF",
+     "comp": "unemp",
+     "src": "KEI/CHE/Q",
+     "ref": "2026-06",
+     "last": "2026-06"
+    },
+    {
+     "ccy": "EUR",
+     "comp": "cpi",
+     "src": "CPI18/EA/M",
+     "ref": "2026-09",
+     "last": "2026-11"
+    },
+    {
+     "ccy": "EUR",
+     "comp": "ip",
+     "src": "KEI/EA20/M",
+     "ref": "2026-09",
+     "last": "2026-09"
+    },
+    {
+     "ccy": "EUR",
+     "comp": "retail",
+     "src": "KEI/EA20/M",
+     "ref": "2026-09",
+     "last": "2026-09"
+    },
+    {
+     "ccy": "EUR",
+     "comp": "unemp",
+     "src": "KEI/EA/M",
+     "ref": "2026-09",
+     "last": "2026-10"
+    },
+    {
+     "ccy": "GBP",
+     "comp": "cpi",
+     "src": "KEI/GBR/M",
+     "ref": "2026-09",
+     "last": "2026-10"
+    },
+    {
+     "ccy": "GBP",
+     "comp": "ip",
+     "src": "KEI/GBR/M",
+     "ref": "2026-09",
+     "last": "2026-09"
+    },
+    {
+     "ccy": "GBP",
+     "comp": "retail",
+     "src": "KEI/GBR/M",
+     "ref": "2026-09",
+     "last": "2026-10"
+    },
+    {
+     "ccy": "GBP",
+     "comp": "unemp",
+     "src": "KEI/GBR/M",
+     "ref": "2026-08",
+     "last": "2026-08"
+    },
+    {
+     "ccy": "JPY",
+     "comp": "cpi",
+     "src": "CPI18/JPN/M",
+     "ref": "2026-09",
+     "last": "2026-10"
+    },
+    {
+     "ccy": "JPY",
+     "comp": "ip",
+     "src": "KEI/JPN/M",
+     "ref": "2026-09",
+     "last": "2026-09"
+    },
+    {
+     "ccy": "JPY",
+     "comp": "retail",
+     "src": "KEI/JPN/M",
+     "ref": "2026-08",
+     "last": "2026-08"
+    },
+    {
+     "ccy": "JPY",
+     "comp": "unemp",
+     "src": "KEI/JPN/M",
+     "ref": "2026-09",
+     "last": "2026-10"
+    },
+    {
+     "ccy": "NZD",
+     "comp": "cpi",
+     "src": "KEI/NZL/Q",
+     "ref": "2026-06",
+     "last": "2026-09"
+    },
+    {
+     "ccy": "NZD",
+     "comp": "ip",
+     "src": "KEI/NZL/Q",
+     "ref": "2026-06",
+     "last": "2026-06"
+    },
+    {
+     "ccy": "NZD",
+     "comp": "retail",
+     "src": "KEI/NZL/Q",
+     "ref": "2026-06",
+     "last": "2026-09"
+    },
+    {
+     "ccy": "NZD",
+     "comp": "unemp",
+     "src": "KEI/NZL/Q",
+     "ref": "2026-06",
+     "last": "2026-09"
+    },
+    {
+     "ccy": "USD",
+     "comp": "cpi",
+     "src": "KEI/USA/M",
+     "ref": "2026-09",
+     "last": "2026-10"
+    },
+    {
+     "ccy": "USD",
+     "comp": "ip",
+     "src": "KEI/USA/M",
+     "ref": "2026-09",
+     "last": "2026-10"
+    },
+    {
+     "ccy": "USD",
+     "comp": "retail",
+     "src": "KEI/USA/M",
+     "ref": "2026-09",
+     "last": "2026-09"
+    },
+    {
+     "ccy": "USD",
+     "comp": "unemp",
+     "src": "KEI/USA/M",
+     "ref": "2026-09",
+     "last": "2026-10"
+    }
+   ],
+   "currencies_with_trend_h12": {
+    "activity": 8,
+    "inflation": 8
+   },
+   "drift_of_earlier": []
+  }
+ ],
+ "days": [],
+ "last_date": null,
+ "pending": null,
+ "updated_at": "2026-12-03T08:25:07+00:00"
+}
