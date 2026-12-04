@@ -84,7 +84,8 @@ def load_bars(a, spec: S.Spec, now: datetime, log=print) -> tuple[pd.DataFrame, 
     info = cache.fill(DATA_START, end, budget_s=a.budget_min * 60, pause=1.0, log=log)
     if os.environ.get("GITHUB_OUTPUT"):  # read by the shape / shape-fetch workflows
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-            f.write(f"fetched={len(info['fetched'])}\nmissing={len(info['missing'])}\ncomplete={str(info['complete']).lower()}\n")
+            f.write(f"fetched={len(info['fetched'])}\ndays={info['days']}\nmissing={len(info['missing'])}\n"
+                    f"complete={str(info['complete']).lower()}\n")
     if a.fetch:
         return None, info | {"cache": str(cache.dir)}
     if not info["complete"]:
@@ -150,7 +151,7 @@ def main() -> int:
         state = "cache complete" if src["complete"] else f"{len(src['missing'])} months left: run --fetch again"
         if src.get("error"):
             state += f" (stopped by a network error, progress kept: {src['error'][:120]})"
-        print(f"[shape] fetched {len(src['fetched'])} months; {state}")
+        print(f"[shape] fetched {len(src['fetched'])} months ({src['days']} new days); {state}")
         return 0
     cov = coverage(bars)
     print(f"[shape] {src['source']}: {cov['first']}..{cov['last']}, {cov['bars']} bars, median {cov['median_month']:.0f}/month, thin months {cov['thin_months']}")

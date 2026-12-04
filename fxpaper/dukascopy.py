@@ -151,7 +151,10 @@ class MinuteCache:
         t: int64 epoch seconds (minute start, UTC); o, h, l, c: int32 price x factor; v: float32
 
     Only complete months are written, so a cached month never changes and the
-    cache can be carried between workflow runs as is.
+    cache can be carried between workflow runs as is. While a month is being
+    downloaded each day is kept in days/<YYYY-MM-DD>.npz (same layout), so a
+    run cut off by the datafeed's throttling keeps its days; the month file
+    replaces them once every day is in.
     """
 
     def __init__(self, root, symbol: str, side: str = "BID", factor: float = 1000.0):
@@ -164,27 +167,47 @@ class MinuteCache:
     def has(self, year: int, month: int) -> bool:
         return self.path(year, month).exists()
 
-    def save(self, year: int, month: int, df: pd.DataFrame) -> None:
-        self.dir.mkdir(parents=True, exist_ok=True)
+    def day_path(self, year: int, month: int, day: int) -> Path:
+        return self.dir / "days" / f"{year:04d}-{month:02d}-{day:02d}.npz"
+
+    def _write(self, path: Path, df: pd.DataFrame) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
         q = lambda c: np.round(df[c].to_numpy(dtype=float) * self.factor).astype(np.int32)  # noqa: E731
-        tmp = self.path(year, month).with_suffix(".tmp.npz")
+        tmp = path.with_suffix(".tmp.npz")
         np.savez_compressed(tmp, t=pd.DatetimeIndex(df.index).as_unit("s").asi8.astype(np.int64),
                             o=q("open"), h=q("high"), l=q("low"), c=q("close"),
                             v=df["volume"].to_numpy(dtype=np.float32))
-        tmp.replace(self.path(year, month))
+        tmp.replace(path)
 
-    def load(self, year: int, month: int) -> pd.DataFrame:
-        z = np.load(self.path(year, month))
+    def _read(self, path: Path) -> pd.DataFrame:
+        z = np.load(path)
         idx = pd.DatetimeIndex(pd.to_datetime(z["t"], unit="s", utc=True))
         f = self.factor
         return pd.DataFrame({"open": z["o"] / f, "high": z["h"] / f, "low": z["l"] / f, "close": z["c"] / f,
                              "volume": z["v"].astype(float)}, index=idx)
 
-    def fetch_month(self, session, year: int, month: int, pause: float = 0.3) -> pd.DataFrame:
+    def save(self, year: int, month: int, df: pd.DataFrame) -> None:
+        self._write(self.path(year, month), df)
+        for d in range(1, 32):  # the month file supersedes its day files
+            self.day_path(year, month, d).unlink(missing_ok=True)
+
+    def load(self, year: int, month: int) -> pd.DataFrame:
+        return self._read(self.path(year, month))
+
+    def fetch_month(self, session, year: int, month: int, pause: float = 0.3, on_day=None) -> pd.DataFrame:
+        """Every day of the month, from days/ when already downloaded (new days are kept there)."""
         frames = []
         for d in month_days(year, month):
+            p = self.day_path(year, month, d)
+            if p.exists():
+                frames.append(self._read(p))
+                continue
             raw = fetch_url(session, day_url(self.symbol, year, month, d, self.side))
-            frames.append(decode_minutes(raw, year, month, d, self.factor))
+            df = decode_minutes(raw, year, month, d, self.factor)
+            self._write(p, df)
+            frames.append(df)
+            if on_day:
+                on_day()
             time.sleep(pause)
         out = pd.concat(frames) if frames else decode_minutes(b"", year, month, 1)
         return out[~out.index.duplicated(keep="last")].sort_index()
@@ -200,7 +223,11 @@ class MinuteCache:
         every month already saved."""
         import requests
 
-        t0, fetched, error = time.time(), [], None
+        t0, fetched, error, new_days = time.time(), [], None, [0]
+
+        def count():
+            new_days[0] += 1
+
         todo = [ym for ym in months(start, end) if not self.has(*ym)]
         own = session is None
         s = session or requests.Session()
@@ -211,7 +238,7 @@ class MinuteCache:
                 if budget_s is not None and time.time() - t0 > budget_s:
                     break
                 try:
-                    df = self.fetch_month(s, y, m, pause)
+                    df = self.fetch_month(s, y, m, pause, on_day=count)
                 except RuntimeError as e:
                     error, failures = str(e)[:300], failures + 1
                     late = budget_s is not None and time.time() - t0 + cooldown_s > budget_s
@@ -232,7 +259,7 @@ class MinuteCache:
             if own:
                 s.close()
         missing = [f"{y:04d}-{m:02d}" for y, m in months(start, end) if not self.has(y, m)]
-        return {"fetched": fetched, "missing": missing, "complete": not missing, "error": error}
+        return {"fetched": fetched, "missing": missing, "complete": not missing, "error": error, "days": new_days[0]}
 
     def frame(self, start: tuple[int, int], end: tuple[int, int]) -> pd.DataFrame:
         missing = [f"{y:04d}-{m:02d}" for y, m in months(start, end) if not self.has(y, m)]
