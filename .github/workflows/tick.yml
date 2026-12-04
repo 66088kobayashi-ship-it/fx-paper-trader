@@ -2,7 +2,7 @@ name: tick
 
 # GitHub's own schedule trigger is best effort: runs can be hours late or dropped,
 # especially for new repositories. An external cron (cron-job.org, see README)
-# dispatches this workflow every hour; scripts/tick.py then starts each scheduled
+# dispatches this workflow every 30 minutes; scripts/tick.py then starts each scheduled
 # workflow whose latest cron slot has no run yet. The schedule below is a backup.
 on:
   workflow_dispatch:

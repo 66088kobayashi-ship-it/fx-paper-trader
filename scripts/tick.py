@@ -3,7 +3,7 @@
 
 GitHub's `schedule` trigger is best effort: runs can be hours late or never
 happen (worst for new repositories). An external cron (cron-job.org, see
-README) dispatches tick.yml every hour; this script then dispatches each
+README) dispatches tick.yml every 30 minutes; this script then dispatches each
 scheduled workflow whose most recent cron slot (read from its own workflow
 file) has no run created since. Every target is idempotent, so a duplicate
 start only repeats a no-op.
