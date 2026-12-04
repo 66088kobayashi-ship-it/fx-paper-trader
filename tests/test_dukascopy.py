@@ -154,7 +154,8 @@ def test_minute_cache_fills_resumes_and_round_trips(tmp_path, monkeypatch):
     _fake_feed(monkeypatch, calls)
     cache = DK.MinuteCache(tmp_path, "usdjpy")
     stopped = cache.fill((2024, 1), (2024, 3), budget_s=-1, session=object(), log=lambda *a: None)
-    assert stopped == {"fetched": [], "missing": ["2024-01", "2024-02", "2024-03"], "complete": False, "error": None} and not calls
+    assert stopped == {"fetched": [], "missing": ["2024-01", "2024-02", "2024-03"], "complete": False, "error": None,
+                       "days": 0} and not calls
     info = cache.fill((2024, 1), (2024, 2), session=object(), log=lambda *a: None)
     assert info["fetched"] == ["2024-01", "2024-02"] and not info["missing"]
     assert len(calls) == 31 - 4 + 29 - 4  # Saturdays are skipped (4 in each month)
@@ -201,3 +202,29 @@ def test_fill_retries_a_month_after_a_cooldown(tmp_path, monkeypatch):
     info = DK.MinuteCache(tmp_path, "usdjpy").fill((2024, 1), (2024, 3), session=object(), log=lambda *a: None)
     assert info["fetched"] == ["2024-01", "2024-02", "2024-03"] and info["complete"] and info["error"] is None
     assert len(failed) == 1
+
+
+def test_days_of_a_cut_off_month_are_kept_and_reused(tmp_path, monkeypatch):
+    calls = []
+    _fake_feed(monkeypatch, calls)
+    real = DK.fetch_url
+
+    def cut(session, url, retries=4):
+        if "/2024/00/15/" in url:  # January 15th fails
+            raise RuntimeError(f"{url}: ConnectionResetError")
+        return real(session, url, retries)
+
+    monkeypatch.setattr(DK, "fetch_url", cut)
+    cache = DK.MinuteCache(tmp_path, "usdjpy")
+    info = cache.fill((2024, 1), (2024, 1), session=object(), log=lambda *a: None, max_failures=1)
+    assert info["fetched"] == [] and info["days"] == 12  # Jan 1-14 without the two Saturdays
+    assert len(list((cache.dir / "days").glob("2024-01-*.npz"))) == 12 and not cache.has(2024, 1)
+
+    calls.clear()
+    monkeypatch.setattr(DK, "fetch_url", real)
+    info = cache.fill((2024, 1), (2024, 1), session=object(), log=lambda *a: None)
+    assert info["complete"] and info["days"] == 27 - 12
+    assert len(calls) == 27 - 12 and min(int(u.split("/")[-2]) for u in calls) == 15  # only the missing days
+    assert cache.has(2024, 1) and not list((cache.dir / "days").glob("*.npz"))
+    f = cache.frame((2024, 1), (2024, 1))
+    assert len(f) == 3 * 27 and f.index.is_monotonic_increasing

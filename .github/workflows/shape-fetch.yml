@@ -44,7 +44,7 @@ jobs:
 
       - name: Save minute cache
         # also after a failed step: months already downloaded must be kept
-        if: always() && hashFiles('cache/dukascopy/**') != '' && steps.fetch.outputs.fetched != '0'
+        if: always() && hashFiles('cache/dukascopy/**') != '' && (steps.fetch.outputs.fetched != '0' || steps.fetch.outputs.days != '0')
         uses: actions/cache/save@v6
         with:
           path: cache/dukascopy
