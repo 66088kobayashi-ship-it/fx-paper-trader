@@ -154,7 +154,7 @@ def test_minute_cache_fills_resumes_and_round_trips(tmp_path, monkeypatch):
     _fake_feed(monkeypatch, calls)
     cache = DK.MinuteCache(tmp_path, "usdjpy")
     stopped = cache.fill((2024, 1), (2024, 3), budget_s=-1, session=object(), log=lambda *a: None)
-    assert stopped == {"fetched": [], "missing": ["2024-01", "2024-02", "2024-03"], "complete": False} and not calls
+    assert stopped == {"fetched": [], "missing": ["2024-01", "2024-02", "2024-03"], "complete": False, "error": None} and not calls
     info = cache.fill((2024, 1), (2024, 2), session=object(), log=lambda *a: None)
     assert info["fetched"] == ["2024-01", "2024-02"] and not info["missing"]
     assert len(calls) == 31 - 4 + 29 - 4  # Saturdays are skipped (4 in each month)
@@ -167,3 +167,20 @@ def test_minute_cache_fills_resumes_and_round_trips(tmp_path, monkeypatch):
     assert len(f) == 3 * (27 + 25 + 26) and f.index.is_monotonic_increasing and str(f.index.tz) == "UTC"
     assert f.loc[pd.Timestamp("2024-02-29 10:01", tz="UTC"), "open"] == pytest.approx(150.29)
     assert (cache.dir / "2024-02.npz").exists() and cache.dir.name == "USDJPY_BID_m1"
+
+
+def test_fill_keeps_progress_when_the_network_fails(tmp_path, monkeypatch):
+    calls = []
+    _fake_feed(monkeypatch, calls)
+    cache = DK.MinuteCache(tmp_path, "usdjpy")
+    real = DK.fetch_url
+
+    def flaky(session, url, retries=4):
+        if "/2024/01/" in url:  # zero-based month folder: 01 = February
+            raise RuntimeError(f"{url}: ConnectTimeout")
+        return real(session, url, retries)
+
+    monkeypatch.setattr(DK, "fetch_url", flaky)
+    info = cache.fill((2024, 1), (2024, 3), session=object(), log=lambda *a: None)
+    assert info["fetched"] == ["2024-01"] and info["error"] and not info["complete"]
+    assert cache.has(2024, 1) and not cache.has(2024, 2)

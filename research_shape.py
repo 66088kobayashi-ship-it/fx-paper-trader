@@ -144,7 +144,10 @@ def main() -> int:
 
     bars, src = load_bars(a, spec, now)
     if a.fetch:
-        print(f"[shape] fetched {len(src['fetched'])} months; {'cache complete' if src['complete'] else str(len(src['missing'])) + ' months left: run --fetch again'}")
+        state = "cache complete" if src["complete"] else f"{len(src['missing'])} months left: run --fetch again"
+        if src.get("error"):
+            state += f" (stopped by a network error, progress kept: {src['error'][:120]})"
+        print(f"[shape] fetched {len(src['fetched'])} months; {state}")
         return 0
     cov = coverage(bars)
     print(f"[shape] {src['source']}: {cov['first']}..{cov['last']}, {cov['bars']} bars, median {cov['median_month']:.0f}/month, thin months {cov['thin_months']}")
