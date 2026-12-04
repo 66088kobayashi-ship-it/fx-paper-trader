@@ -181,6 +181,23 @@ def test_fill_keeps_progress_when_the_network_fails(tmp_path, monkeypatch):
         return real(session, url, retries)
 
     monkeypatch.setattr(DK, "fetch_url", flaky)
-    info = cache.fill((2024, 1), (2024, 3), session=object(), log=lambda *a: None)
+    info = cache.fill((2024, 1), (2024, 3), session=object(), log=lambda *a: None, max_failures=2)
     assert info["fetched"] == ["2024-01"] and info["error"] and not info["complete"]
     assert cache.has(2024, 1) and not cache.has(2024, 2)
+
+
+def test_fill_retries_a_month_after_a_cooldown(tmp_path, monkeypatch):
+    calls = []
+    _fake_feed(monkeypatch, calls)
+    real, failed = DK.fetch_url, []
+
+    def once(session, url, retries=4):
+        if "/2024/01/" in url and not failed:  # February fails once, then works
+            failed.append(url)
+            raise RuntimeError(f"{url}: ConnectTimeout")
+        return real(session, url, retries)
+
+    monkeypatch.setattr(DK, "fetch_url", once)
+    info = DK.MinuteCache(tmp_path, "usdjpy").fill((2024, 1), (2024, 3), session=object(), log=lambda *a: None)
+    assert info["fetched"] == ["2024-01", "2024-02", "2024-03"] and info["complete"] and info["error"] is None
+    assert len(failed) == 1

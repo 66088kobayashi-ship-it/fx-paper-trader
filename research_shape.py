@@ -81,7 +81,10 @@ def load_bars(a, spec: S.Spec, now: datetime, log=print) -> tuple[pd.DataFrame, 
         return b.sort_index(), {"source": "offline"}
     cache = DK.MinuteCache(a.cache_dir, spec.symbol)
     end = last_complete_month(now)
-    info = cache.fill(DATA_START, end, budget_s=a.budget_min * 60, log=log)
+    info = cache.fill(DATA_START, end, budget_s=a.budget_min * 60, pause=1.0, log=log)
+    if os.environ.get("GITHUB_OUTPUT"):  # read by the shape / shape-fetch workflows
+        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+            f.write(f"fetched={len(info['fetched'])}\nmissing={len(info['missing'])}\ncomplete={str(info['complete']).lower()}\n")
     if a.fetch:
         return None, info | {"cache": str(cache.dir)}
     if not info["complete"]:
