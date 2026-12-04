@@ -82,8 +82,6 @@ def load_bars(a, spec: S.Spec, now: datetime, log=print) -> tuple[pd.DataFrame, 
     cache = DK.MinuteCache(a.cache_dir, spec.symbol)
     end = last_complete_month(now)
     info = cache.fill(DATA_START, end, budget_s=a.budget_min * 60, log=log)
-    if info["fetched"]:
-        (Path(a.cache_dir).parent / ".changed").write_text("\n".join(info["fetched"]))
     if a.fetch:
         return None, info | {"cache": str(cache.dir)}
     if not info["complete"]:

@@ -51,7 +51,8 @@ jobs:
       - run: python -u research_shape.py ${{ inputs.mode == 'fetch' && '--fetch' || inputs.mode == 'check' && '--check' || '' }} --budget-min 100
 
       - name: Save minute cache
-        if: always() && hashFiles('cache/.changed') != ''
+        # runs even when the fetch step failed: the months already downloaded must be kept
+        if: always() && inputs.mode == 'fetch' && hashFiles('cache/dukascopy/**') != ''
         uses: actions/cache/save@v6
         with:
           path: cache/dukascopy
