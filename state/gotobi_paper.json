@@ -10,7 +10,17 @@
   "spread_pips": 0.3,
   "pip": 0.01
  },
- "last_day": null,
- "days": [],
- "updated_at": "2026-12-02T09:08:31+00:00"
+ "last_day": "2026-12-04",
+ "days": [
+  {
+   "day": "2026-12-04",
+   "gotobi": true,
+   "entry_time": "2026-12-03T19:00:00+00:00",
+   "entry": 160.738,
+   "exit": 160.937,
+   "gross_pips": -19.9,
+   "pips": -20.2
+  }
+ ],
+ "updated_at": "2026-12-04T02:01:19+00:00"
 }
