@@ -87,7 +87,7 @@ def fetch_url(session, url: str, retries: int = 4) -> bytes:
     last = None
     for i in range(retries):
         try:
-            resp = session.get(url, headers={"User-Agent": UA}, timeout=60)
+            resp = session.get(url, headers={"User-Agent": UA}, timeout=20)
             if resp.status_code == 404:
                 return b""
             if resp.status_code in (403, 429, 503):  # throttled: back off and try again, slowly
@@ -195,7 +195,7 @@ class MinuteCache:
         complete month). Stops cleanly when budget_s runs out; call again to resume."""
         import requests
 
-        t0, fetched = time.time(), []
+        t0, fetched, error = time.time(), [], None
         todo = [ym for ym in months(start, end) if not self.has(*ym)]
         own = session is None
         s = session or requests.Session()
@@ -203,7 +203,12 @@ class MinuteCache:
             for y, m in todo:
                 if budget_s is not None and time.time() - t0 > budget_s:
                     break
-                df = self.fetch_month(s, y, m, pause)
+                try:
+                    df = self.fetch_month(s, y, m, pause)
+                except RuntimeError as e:  # network trouble: keep what we have, resume next run
+                    error = str(e)[:300]
+                    log(f"[dukascopy] stopped at {y}-{m:02d}: {error}")
+                    break
                 self.save(y, m, df)
                 fetched.append(f"{y:04d}-{m:02d}")
                 log(f"[dukascopy] {self.symbol} {y}-{m:02d}: {len(df)} minutes ({time.time() - t0:.0f}s)")
@@ -211,7 +216,7 @@ class MinuteCache:
             if own:
                 s.close()
         missing = [f"{y:04d}-{m:02d}" for y, m in months(start, end) if not self.has(y, m)]
-        return {"fetched": fetched, "missing": missing, "complete": not missing}
+        return {"fetched": fetched, "missing": missing, "complete": not missing, "error": error}
 
     def frame(self, start: tuple[int, int], end: tuple[int, int]) -> pd.DataFrame:
         missing = [f"{y:04d}-{m:02d}" for y, m in months(start, end) if not self.has(y, m)]
