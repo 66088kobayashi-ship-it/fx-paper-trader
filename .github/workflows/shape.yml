@@ -1,8 +1,9 @@
 name: shape
 
 # fx_shape_v1 (PREREGISTRATION.md): intraday entry / stop / target from the chart shape.
-#   1. fetch  until the log says "cache complete" (Dukascopy minute candles since 2012,
-#             about 100 minutes of downloading per run; the cache carries over between runs)
+#   1. fetch  Dukascopy minute candles since 2012 until the log says "cache complete"
+#             (about 100 minutes per run; the cache carries over between runs).
+#             shape-fetch.yml does this every 2 hours and starts check when done.
 #   2. check  data, decision counts, label stats before 2016 only (no model, no main-period result)
 #   3. commit the final pre-registration (fx_shape_v1 補足)
 #   4. run    once
@@ -43,20 +44,21 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: cache/dukascopy
-          key: dukascopy-usdjpy-m1-${{ github.run_id }}
+          key: dukascopy-usdjpy-m1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: dukascopy-usdjpy-m1-
 
       - run: python -m pytest -q tests/test_barrier.py tests/test_shape.py tests/test_dukascopy.py
 
-      - run: python -u research_shape.py ${{ inputs.mode == 'fetch' && '--fetch' || inputs.mode == 'check' && '--check' || '' }} --budget-min 100
+      - id: shape
+        run: python -u research_shape.py ${{ inputs.mode == 'fetch' && '--fetch' || inputs.mode == 'check' && '--check' || '' }} --budget-min 100
 
       - name: Save minute cache
         # runs even when the fetch step failed: the months already downloaded must be kept
-        if: always() && inputs.mode == 'fetch' && hashFiles('cache/dukascopy/**') != ''
+        if: always() && inputs.mode == 'fetch' && hashFiles('cache/dukascopy/**') != '' && steps.shape.outputs.fetched != '0'
         uses: actions/cache/save@v6
         with:
           path: cache/dukascopy
-          key: dukascopy-usdjpy-m1-${{ github.run_id }}
+          key: dukascopy-usdjpy-m1-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Commit result
         if: inputs.mode == 'run'

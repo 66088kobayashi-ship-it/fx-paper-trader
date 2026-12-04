@@ -190,25 +190,41 @@ class MinuteCache:
         return out[~out.index.duplicated(keep="last")].sort_index()
 
     def fill(self, start: tuple[int, int], end: tuple[int, int], budget_s: float | None = None,
-             pause: float = 0.3, log=print, session=None) -> dict:
+             pause: float = 0.3, log=print, session=None, cooldown_s: float = 300.0, max_failures: int = 3) -> dict:
         """Fetch every missing month from start to end (inclusive; end must be a
-        complete month). Stops cleanly when budget_s runs out; call again to resume."""
+        complete month). Stops cleanly when budget_s runs out; call again to resume.
+
+        A month that fails (the datafeed throttles: connections time out for a while)
+        is retried after `cooldown_s` with a new connection; after `max_failures`
+        failures in a row, or when the budget would run out, the run stops and keeps
+        every month already saved."""
         import requests
 
         t0, fetched, error = time.time(), [], None
         todo = [ym for ym in months(start, end) if not self.has(*ym)]
         own = session is None
         s = session or requests.Session()
+        k, failures = 0, 0
         try:
-            for y, m in todo:
+            while k < len(todo):
+                y, m = todo[k]
                 if budget_s is not None and time.time() - t0 > budget_s:
                     break
                 try:
                     df = self.fetch_month(s, y, m, pause)
-                except RuntimeError as e:  # network trouble: keep what we have, resume next run
-                    error = str(e)[:300]
-                    log(f"[dukascopy] stopped at {y}-{m:02d}: {error}")
-                    break
+                except RuntimeError as e:
+                    error, failures = str(e)[:300], failures + 1
+                    late = budget_s is not None and time.time() - t0 + cooldown_s > budget_s
+                    if failures >= max_failures or late:
+                        log(f"[dukascopy] stopped at {y}-{m:02d} after {failures} failures: {error}")
+                        break
+                    log(f"[dukascopy] {y}-{m:02d} failed ({failures}/{max_failures}), retrying in {cooldown_s:.0f}s: {error[:160]}")
+                    time.sleep(cooldown_s)
+                    if own:
+                        s.close()
+                        s = requests.Session()
+                    continue
+                k, failures, error = k + 1, 0, None
                 self.save(y, m, df)
                 fetched.append(f"{y:04d}-{m:02d}")
                 log(f"[dukascopy] {self.symbol} {y}-{m:02d}: {len(df)} minutes ({time.time() - t0:.0f}s)")
