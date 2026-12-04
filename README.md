@@ -77,6 +77,20 @@ GitHub Actions (毎時)
 - 比較：フィルターなし、同じ採用率のランダムフィルター100回
 - 結果は `site/research/ml.json`。LightGBM は `requirements-research.txt`（研究用。毎時の update には入れていない）
 
+### fx_shape_v1（チャートの形から日中のエントリー・損切り・利確を選ぶ）
+
+`research_shape.py`（`shape` ワークフローを手動実行）。15分足の直近32本の形（ATR で正規化）と時刻から、12通りの行動（買い／売り × 損切り1・2 ATR × 利確1・2・3 ATR）それぞれの R を LightGBM で予測し、最大の予測が 0.10R を超えたときだけその行動を取る。ポジションは同時に1つ、NY 16:45 までに必ず決済。
+
+1. `fetch` を「cache complete」と出るまで繰り返す（Dukascopy の1分足 2012〜。1回あたり約100分ぶん取得し、Actions のキャッシュで次の実行に引き継ぐ）
+2. `check`：データの範囲、1時間足ファイルとの突き合わせ、判断の数、2016年より前のラベルの統計だけを表示（モデルも主期間の成績も計算しない）
+3. `PREREGISTRATION.md` の fx_shape_v1（いまは下書き）を確定して commit
+4. `run` を1回 → `site/research/shape.json`
+
+- ラベル：判断した足の次の足の始値で入り、損切り・利確・時間切れのどれに先に当たったかの R（トリプルバリア、スプレッド・スリッページ込み、同じ足で両方なら損切り）。実装は `fxpaper/barrier.py`。ベクトル化した計算が1本ずつのループと一致することをテストで確認
+- 学習：毎年1月1日に作り直し、時間切れの時刻がその日より前の判断だけを使う（ラベルの未来漏れなし）
+- 比較：同じ取引率・同じ行動の割合で、タイミングだけ無作為にした100回
+- オフライン：`python research_shape.py --bars-csv m15.csv --now 2026-12-04T00:00:00Z`（合成データは `scripts/make_synthetic_intraday.py`）
+
 ### fx_replicate_v1（論文の予測ルールを論文の期間の後で検証）
 
 `research_replicate.py`（`replicate` ワークフローを手動実行。`check` → `PREREGISTRATION.md` の fx_replicate_v1 を確定して commit → `run` を1回）。ドルキャリー・FOMC 発表日のドル売り・通貨バリュー・ゴトー日の仲値の4つを、論文のルールを変えずに論文のデータ期間より後で検証し、Holm 法で補正して判定する。

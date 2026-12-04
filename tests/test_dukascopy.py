@@ -116,3 +116,54 @@ def test_offline_history(tmp_path):
     assert res["hours"]["last"] < "2020-12-01"
     assert res["cum"][-1]["g"] > 0 and res["crosscheck"] is None
     assert res["periods"][0]["label"] == "論文の期間"
+
+
+# ---------------------------------------------------------------- minute candles (fx_shape_v1)
+
+
+def test_day_url_month_zero_based_day_one_based():
+    assert DK.day_url("usdjpy", 2010, 1, 4).endswith("/USDJPY/2010/00/04/BID_candles_min_1.bi5")
+    assert DK.day_url("USDJPY", 2024, 12, 31, "ask").endswith("/USDJPY/2024/11/31/ASK_candles_min_1.bi5")
+
+
+def test_decode_minutes_offsets_from_the_start_of_the_day():
+    idx = pd.date_range("2024-03-05 00:00", periods=4, freq="1min", tz="UTC")
+    df = pd.DataFrame({"open": [150.1, 150.2, 150.2, 150.3], "high": [150.2, 150.3, 150.2, 150.4],
+                       "low": [150.0, 150.1, 150.2, 150.2], "close": [150.2, 150.2, 150.2, 150.35],
+                       "volume": [2.0, 1.0, 0.0, 3.0]}, index=idx)
+    out = DK.decode_minutes(DK.encode_minutes(df, 2024, 3, 5), 2024, 3, 5)
+    assert list(out.index) == [idx[0], idx[1], idx[3]]  # the zero-volume minute is padding
+    assert out.loc[idx[3], "close"] == pytest.approx(150.35)
+
+
+def _fake_feed(monkeypatch, calls):
+    def fake(session, url, retries=4):
+        calls.append(url)
+        y, m0, d = (int(x) for x in url.split("/")[-4:-1])
+        start = pd.Timestamp(year=y, month=m0 + 1, day=d, hour=10, tz="UTC")
+        idx = pd.date_range(start, periods=3, freq="1min")
+        df = pd.DataFrame({"open": 150.0 + d / 100, "high": 150.1, "low": 149.9, "close": 150.05, "volume": 1.0}, index=idx)
+        return DK.encode_minutes(df, y, m0 + 1, d)
+
+    monkeypatch.setattr(DK, "fetch_url", fake)
+    monkeypatch.setattr(DK.time, "sleep", lambda s: None)
+
+
+def test_minute_cache_fills_resumes_and_round_trips(tmp_path, monkeypatch):
+    calls = []
+    _fake_feed(monkeypatch, calls)
+    cache = DK.MinuteCache(tmp_path, "usdjpy")
+    stopped = cache.fill((2024, 1), (2024, 3), budget_s=-1, session=object(), log=lambda *a: None)
+    assert stopped == {"fetched": [], "missing": ["2024-01", "2024-02", "2024-03"], "complete": False} and not calls
+    info = cache.fill((2024, 1), (2024, 2), session=object(), log=lambda *a: None)
+    assert info["fetched"] == ["2024-01", "2024-02"] and not info["missing"]
+    assert len(calls) == 31 - 4 + 29 - 4  # Saturdays are skipped (4 in each month)
+    with pytest.raises(FileNotFoundError):
+        cache.frame((2024, 1), (2024, 3))
+    calls.clear()
+    info = cache.fill((2024, 1), (2024, 3), session=object(), log=lambda *a: None)
+    assert info["fetched"] == ["2024-03"] and info["complete"] and len(calls) == 31 - 5
+    f = cache.frame((2024, 1), (2024, 3))
+    assert len(f) == 3 * (27 + 25 + 26) and f.index.is_monotonic_increasing and str(f.index.tz) == "UTC"
+    assert f.loc[pd.Timestamp("2024-02-29 10:01", tz="UTC"), "open"] == pytest.approx(150.29)
+    assert (cache.dir / "2024-02.npz").exists() and cache.dir.name == "USDJPY_BID_m1"
