@@ -99,6 +99,15 @@ GitHub Actions (毎時)
 
 `research_fix.py`（`fix` ワークフロー）。Krohn・Mueller・Whelan（2024）のフィキシング前後のドルの反転を、日本の業者のスプレッドが狭い時間に合わせて4通り比べた。2012〜2019年はコスト込みでもはっきり残っていたが、2020年以降は最良でも +0.4bp/日（t 0.5）で、事前に決めた基準（t ≥ 1）に届かず、フォワード記録は始めていない → `site/research/fix_screen.json`
 
+### fx_round_v1（ドル円のキリ番）
+
+`research_round.py`（`round` ワークフローを手動実行。`check` → `PREREGISTRATION.md` の fx_round_v1 を確定して commit → `run` を1回）。プロのやり方の調査で残った候補。USD/JPY の1分足（fx_shape_v1 のキャッシュ）で、2つのルールを論文・本のとおりに検証する。
+
+- H1 抜けの順張り（Osler 2003、2005）：xx.00・xx.50 を抜けたら乗り、120分で決済
+- H2 手前の逆張り（Lien 2005「Fading the Double Zeros」）：15分足で移動平均から大きく離れて xx.00 に向かってきたら、5pips 越えたところで逆張り
+- キリ番からずらした「誰も見ていない水準」にも同じルールを当てはめ、キリ番の方が良いことを合格条件に含める
+- 実装は `fxpaper/roundnum.py`、結果は `site/research/round.json`
+
 ### fx_shape_v2（開発中：USD/JPY で開発し、未見の3ペアで判定）
 
 v1 の不合格を受けて、USD/JPY（v1 で主期間まで見たデータ）を開発用にして改善案を比べる。
