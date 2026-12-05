@@ -1,0 +1,62 @@
+name: fix
+
+# USD reversal around the FX fixings: screening on past data (research_fix.py).
+# Decides whether to start the forward record and which design (rule fixed in the
+# script before the data was looked at). Uses the hourly cache filled by shape-v2.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: fx-shape
+  cancel-in-progress: false
+
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements-research.txt
+
+      - name: Restore hourly cache
+        uses: actions/cache/restore@v6
+        with:
+          path: cache/h1
+          key: dukascopy-h1-${{ github.run_id }}
+          restore-keys: dukascopy-h1-
+          fail-on-cache-miss: true
+
+      - run: python -m pytest -q tests/test_fixrev.py
+
+      - run: python -u research_fix.py
+
+      - name: Commit result
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/research/fix_screen.json
+          if git diff --cached --quiet; then
+            echo "unchanged"
+          else
+            git commit -m "fix: screening result [skip ci]"
+            for i in 1 2 3 4 5; do
+              git pull --rebase --autostash && git push && break
+              sleep $((i * 5))
+            done
+          fi
+
+      - name: Alert on failure
+        if: failure()
+        uses: ./.github/actions/alert
+        with:
+          title: "⚠ ${{ github.workflow }} が失敗"
+          body: "ワークフロー ${{ github.workflow }} が失敗しました。原因はログを確認してください。"
