@@ -19,6 +19,7 @@ on:
       - "fxpaper/**"
       - "site/**"
       - "run.py"
+      - "evidence_board.py"
       - "config.json"
       - "rates/**"
       - "requirements.txt"
@@ -58,6 +59,10 @@ jobs:
 
       - name: Run engine
         run: python run.py ${{ inputs.reset_paper && '--reset-paper' || '' }}
+
+      - name: Evidence meters
+        # a failure here must not block the dashboard: report it through the data-warning alert
+        run: python evidence_board.py || echo "- 証拠メーターの計算に失敗しました（evidence_board.py）。メーターは表示されません。ログを確認してください。" >> alerts.md
 
       - name: Commit paper state
         run: |
