@@ -46,6 +46,7 @@
   let RPL = null, rpChart = null, rpLines = null;
   let EMO = null, ERT = null, emChart = null, emLines = null;
   let GHI = null, ghChart = null, ghLines = null;
+  let EVI = null, evChart = null, evLines = null;
   let rs = { lb: null, side: null, sel: null, target: "usdjpy" };
   let pfChart = null, pfSeries = null;
 
@@ -319,6 +320,7 @@
     document.querySelectorAll("[data-view]").forEach((el) => (el.hidden = el.dataset.view !== view));
     if (tab === "etf") { renderHeader(); return renderEtfPaper(); }
     if (tab === "research") { renderHeader(); return renderResearch(); }
+    renderEvidence();
     renderGotobi();
     renderEconFwd();
     if (!D) return;
@@ -604,7 +606,7 @@
   }
 
   async function loadEtfPaper() {
-    [EP, E, PP, AL, GT, EF] = await Promise.all([getJSON("research/etf_paper.json"), getJSON("research/etf.json"), getJSON("research/past.json"), getJSON("research/alpaca.json"), getJSON("research/gotobi_paper.json"), getJSON("research/econmom_paper.json")]);
+    [EP, E, PP, AL, GT, EF, EVI] = await Promise.all([getJSON("research/etf_paper.json"), getJSON("research/etf.json"), getJSON("research/past.json"), getJSON("research/alpaca.json"), getJSON("research/gotobi_paper.json"), getJSON("research/econmom_paper.json"), getJSON("data/evidence.json")]);
   }
 
   const CLS = { SPY: "株式", IWM: "株式", EFA: "株式", EEM: "株式", EWJ: "株式", TLT: "債券", IEF: "債券", LQD: "債券", TIP: "債券", EMB: "債券",
@@ -929,6 +931,47 @@
       ? `${ymd(cur.month)}末の判定は ${jst(EF.signals[EF.signals.length - 1].decided_at)} に計算し、${ymd(cur.effective_after)} の終値から適用。` +
         (EF.last_date ? `損益の内訳：為替 ${pct(sm.spot, true, 2)}・金利差 ${pct(sm.carry, true, 2)}・コスト ${pct((sm.fee || 0) + (sm.cost || 0), true, 2)}。` : "") + dr
       : "最初の判定（2026年11月末）を待っています。";
+  }
+
+  // ---------- evidence meters (testing by betting; evidence_board.py)
+  const EV_COLORS = ["#60a5fa", "#f59e0b", "#22c55e"];
+  const times = (v) => (v == null ? "—" : v >= 100 ? `${Math.round(v)}倍` : v >= 10 ? `${v.toFixed(1)}倍` : `${v.toFixed(2)}倍`);
+
+  function renderEvidence() {
+    if (!EVI || !EVI.meters) {
+      $("#ev-kpis").innerHTML = "";
+      $("#ev-chart").style.display = "none";
+      $("#ev-note").textContent = "メーターを読み込めませんでした。";
+      return;
+    }
+    const P = EVI.pass;
+    $("#ev-kpis").innerHTML = EVI.meters.map((m, i) => {
+      const status = m.passed_on ? `✓ ${ymd(m.passed_on)}に${P}倍に到達` : m.n ? `${m.n}件・最高 ${times(m.max)}` : (m.note || "記録待ち");
+      const c = m.passed_on ? "up" : m.value != null && m.value < 1 ? "down" : "";
+      return kpi(`<span style="color:${EV_COLORS[i % EV_COLORS.length]}">●</span> ${esc(m.label)}`, times(m.value), c, status);
+    }).join("") + kpi("合格の目安", `${P}倍`, "", "優位性がないのに届く確率は5%以下");
+    const shown = EVI.meters.filter((m) => m.history && m.history.length >= 2);
+    $("#ev-chart").style.display = shown.length ? "" : "none";
+    if (shown.length) {
+      if (!evChart) {
+        evChart = LC.createChart($("#ev-chart"), { ...base, timeScale: { ...base.timeScale, fixRightEdge: true }, handleScroll: false, handleScale: false,
+          rightPriceScale: { borderVisible: false, mode: LC.PriceScaleMode.Logarithmic } });
+        const fmt = { type: "custom", minMove: 0.001, formatter: (v) => (v >= 10 ? v.toFixed(0) : v.toFixed(2)) + "倍" };
+        // keep the pass line (and a little below the start) in view whatever the data
+        const keep = (orig) => { const r = orig(); return r ? { ...r, priceRange: { minValue: Math.min(r.priceRange.minValue, 0.5), maxValue: Math.max(r.priceRange.maxValue, P * 1.5) } } : r; };
+        evLines = EVI.meters.map((_, i) => evChart.addSeries(LC.LineSeries, { color: EV_COLORS[i % EV_COLORS.length], lineWidth: 2, priceLineVisible: false, priceFormat: fmt, autoscaleInfoProvider: keep }));
+        evLines[0].createPriceLine({ price: 1, color: C.text, lineWidth: 1, lineStyle: LC.LineStyle.Dotted, axisLabelVisible: true, title: "出発点" });
+        evLines[0].createPriceLine({ price: P, color: C.up, lineWidth: 1, lineStyle: LC.LineStyle.Dashed, axisLabelVisible: true, title: "合格" });
+      }
+      EVI.meters.forEach((m, i) => evLines[i].setData((m.history || []).map((x) => ({ time: x.time, value: Math.max(x.value, 1e-3) }))));
+      evChart.timeScale().fitContent();
+    }
+    $("#ev-sub").textContent = `更新 ${jst(EVI.generated_at)}`;
+    $("#ev-note").innerHTML =
+      `各戦略に1倍から賭けさせ、記録が1件増えるたびに「優位性がある」側に一定の割合を賭けた結果の資金です（賭け方を4通り試した平均）。` +
+      `優位性がない戦略では資金は平均して増えないので、<b>${P}倍に一度でも届く確率は5%以下</b>。毎日見ても、いつ止めてもこの保証は崩れません。` +
+      `賭けの1単位は、記録を始める前のデータで決めた1件あたりのばらつきです（` + EVI.meters.map((m) => `${esc(m.label)}：${esc(m.outcome)} ${esc(m.unit_label)}`).join("、") +
+      `）。合否は各戦略の事前登録の評価日のとおりで、これは参考表示です。`;
   }
 
   function renderGotobi() {
