@@ -132,6 +132,7 @@ def main() -> int:
     ap.add_argument("--fetch", action="store_true", help="fill the minute cache only")
     ap.add_argument("--check", action="store_true", help="data, decision counts and label stats before the main period only")
     ap.add_argument("--budget-min", type=float, default=100.0, help="minutes of downloading per run")
+    ap.add_argument("--export", help="write the 15-minute bars to this .csv.gz and stop (development data)")
     ap.add_argument("--null-runs", type=int, default=NULL_RUNS, help=argparse.SUPPRESS)  # tests only
     ap.add_argument("--main-start", default=MAIN_START, help=argparse.SUPPRESS)  # tests only
     ap.add_argument("--trees", type=int, help=argparse.SUPPRESS)  # tests only
@@ -154,6 +155,11 @@ def main() -> int:
         print(f"[shape] fetched {len(src['fetched'])} months ({src['days']} new days); {state}")
         return 0
     cov = coverage(bars)
+    if a.export:
+        Path(a.export).parent.mkdir(parents=True, exist_ok=True)
+        bars.to_csv(a.export, float_format="%.3f", compression="gzip")
+        print(f"[shape] exported {len(bars)} bars ({cov['first']}..{cov['last']}) to {a.export}")
+        return 0
     print(f"[shape] {src['source']}: {cov['first']}..{cov['last']}, {cov['bars']} bars, median {cov['median_month']:.0f}/month, thin months {cov['thin_months']}")
     if src.get("crosscheck"):
         cc = src["crosscheck"]

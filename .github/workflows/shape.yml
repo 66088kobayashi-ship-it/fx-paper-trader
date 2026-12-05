@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "fetch = fill the minute cache / check = data and label stats only / run = the pre-registered test"
+        description: "fetch = fill the minute cache / check = data and label stats only / run = the pre-registered test / export = 15-minute bars to the dev-data branch"
         type: choice
-        options: [fetch, check, run]
+        options: [fetch, check, run, export]
         default: fetch
 
 concurrency:
@@ -47,10 +47,11 @@ jobs:
           key: dukascopy-usdjpy-m1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: dukascopy-usdjpy-m1-
 
-      - run: python -m pytest -q tests/test_barrier.py tests/test_shape.py tests/test_dukascopy.py
+      - if: inputs.mode != 'export'
+        run: python -m pytest -q tests/test_barrier.py tests/test_shape.py tests/test_dukascopy.py
 
       - id: shape
-        run: python -u research_shape.py ${{ inputs.mode == 'fetch' && '--fetch' || inputs.mode == 'check' && '--check' || '' }} --budget-min 100
+        run: python -u research_shape.py ${{ inputs.mode == 'fetch' && '--fetch' || inputs.mode == 'check' && '--check' || inputs.mode == 'export' && '--export cache/export/usdjpy_m15.csv.gz' || '' }} --budget-min 100
 
       - name: Save minute cache
         # runs even when the fetch step failed: the months already downloaded must be kept
@@ -59,6 +60,19 @@ jobs:
         with:
           path: cache/dukascopy
           key: dukascopy-usdjpy-m1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Push the bars to the dev-data branch
+        # USD/JPY is the development set for fx_shape_v2 (already seen in fx_shape_v1).
+        # An orphan branch keeps the data out of main's history.
+        if: inputs.mode == 'export'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --orphan dev-data
+          cp cache/export/usdjpy_m15.csv.gz .
+          git add usdjpy_m15.csv.gz
+          git commit -m "dev-data: USD/JPY 15-minute BID bars (Dukascopy) [skip ci]"
+          git push -f origin dev-data
 
       - name: Commit result
         if: inputs.mode == 'run'
