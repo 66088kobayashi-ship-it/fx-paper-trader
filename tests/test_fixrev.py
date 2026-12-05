@@ -35,6 +35,7 @@ def _flat(pairs=("USDJPY", "EURUSD"), day="2026-01-14"):
 
 
 def test_signs_and_costs():
+    pytest.importorskip("holidays")  # research dependency (not in the dashboard build)
     h = _flat()
     # USD up during leg A (00:00 -> 01:00 UTC): USD/JPY rises, EUR/USD falls
     h["USDJPY"].loc[utc("2026-01-14 01:00"):, "open"] = 150.15  # +10 bp
@@ -50,6 +51,7 @@ def test_signs_and_costs():
 
 
 def test_short_usd_leg_gains_when_usd_falls():
+    pytest.importorskip("holidays")
     h = _flat(("EURUSD",))
     h["EURUSD"].loc[utc("2026-01-14 07:00"):, "open"] = 1.10 * np.exp(0.002)  # USD -20 bp from 01:00 to 07:00
     legs = F.leg_table(h, [date(2026, 1, 14)], {"B": ["EURUSD"]}, {"EURUSD": 0.0})
@@ -57,6 +59,7 @@ def test_short_usd_leg_gains_when_usd_falls():
 
 
 def test_holidays_and_missing_bars_skip_legs():
+    pytest.importorskip("holidays")
     design = {"A": ["EURUSD"], "B": ["EURUSD"], "C": ["EURUSD"], "D": ["EURUSD"]}
     sp = {"EURUSD": 0.4}
     jp = F.leg_table(_flat(("EURUSD",), "2026-11-03"), [date(2026, 11, 3)], design, sp)  # Japanese holiday
