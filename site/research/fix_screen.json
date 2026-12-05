@@ -1,0 +1,870 @@
+{
+ "generated_at": "2026-12-05T11:37:33+00:00",
+ "spreads_pips": {
+  "USDJPY": 0.3,
+  "EURUSD": 0.4,
+  "GBPUSD": 1.1,
+  "AUDUSD": 0.5
+ },
+ "designs": {
+  "dol": {
+   "A": [
+    "USDJPY",
+    "EURUSD",
+    "GBPUSD",
+    "AUDUSD"
+   ],
+   "B": [
+    "USDJPY",
+    "EURUSD",
+    "GBPUSD",
+    "AUDUSD"
+   ],
+   "C": [
+    "EURUSD",
+    "GBPUSD",
+    "AUDUSD"
+   ],
+   "D": [
+    "EURUSD",
+    "GBPUSD",
+    "AUDUSD"
+   ]
+  },
+  "cheap": {
+   "A": [
+    "USDJPY",
+    "EURUSD"
+   ],
+   "B": [
+    "USDJPY",
+    "EURUSD"
+   ],
+   "C": [
+    "EURUSD"
+   ],
+   "D": [
+    "EURUSD"
+   ]
+  },
+  "tokyo": {
+   "A": [
+    "USDJPY",
+    "EURUSD"
+   ],
+   "B": [
+    "USDJPY",
+    "EURUSD"
+   ]
+  },
+  "eur": {
+   "A": [
+    "EURUSD"
+   ],
+   "B": [
+    "EURUSD"
+   ],
+   "C": [
+    "EURUSD"
+   ],
+   "D": [
+    "EURUSD"
+   ]
+  }
+ },
+ "split": "2020-01-01",
+ "rule": "highest t after 2020-01-01; start only if mean > 0 and t >= 1.0",
+ "results": {
+  "dol": {
+   "all": {
+    "n": 3880,
+    "mean_bp": 0.875,
+    "sd_bp": 33.57,
+    "t": 1.62,
+    "sharpe": 0.41,
+    "win_rate": 0.502
+   },
+   "before": {
+    "n": 2081,
+    "mean_bp": 1.834,
+    "sd_bp": 31.23,
+    "t": 2.68,
+    "sharpe": 0.93,
+    "win_rate": 0.52
+   },
+   "after": {
+    "n": 1799,
+    "mean_bp": -0.234,
+    "sd_bp": 36.066,
+    "t": -0.28,
+    "sharpe": -0.1,
+    "win_rate": 0.481
+   },
+   "legs": {
+    "A": {
+     "before": {
+      "n": 1959,
+      "mean_bp": -0.252,
+      "sd_bp": 7.113,
+      "t": -1.57,
+      "sharpe": -0.56,
+      "win_rate": 0.496,
+      "gross_bp": 0.25
+     },
+     "after": {
+      "n": 1686,
+      "mean_bp": 0.203,
+      "sd_bp": 9.364,
+      "t": 0.89,
+      "sharpe": 0.34,
+      "win_rate": 0.502,
+      "gross_bp": 0.745,
+      "cost_bp": 0.542
+     },
+     "pairs_after_gross_bp": {
+      "AUDUSD": 1.478,
+      "EURUSD": 0.413,
+      "GBPUSD": 0.746,
+      "USDJPY": 0.342
+     }
+    },
+    "B": {
+     "before": {
+      "n": 1959,
+      "mean_bp": 0.784,
+      "sd_bp": 14.317,
+      "t": 2.42,
+      "sharpe": 0.87,
+      "win_rate": 0.55,
+      "gross_bp": 1.286
+     },
+     "after": {
+      "n": 1685,
+      "mean_bp": -0.067,
+      "sd_bp": 15.167,
+      "t": -0.18,
+      "sharpe": -0.07,
+      "win_rate": 0.491,
+      "gross_bp": 0.474,
+      "cost_bp": 0.542
+     },
+     "pairs_after_gross_bp": {
+      "AUDUSD": 1.551,
+      "EURUSD": 0.196,
+      "GBPUSD": 0.209,
+      "USDJPY": -0.058
+     }
+    },
+    "C": {
+     "before": {
+      "n": 2044,
+      "mean_bp": 1.356,
+      "sd_bp": 22.935,
+      "t": 2.67,
+      "sharpe": 0.94,
+      "win_rate": 0.518,
+      "gross_bp": 1.93
+     },
+     "after": {
+      "n": 1772,
+      "mean_bp": 0.495,
+      "sd_bp": 26.75,
+      "t": 0.78,
+      "sharpe": 0.29,
+      "win_rate": 0.493,
+      "gross_bp": 1.142,
+      "cost_bp": 0.647
+     },
+     "pairs_after_gross_bp": {
+      "AUDUSD": 1.174,
+      "EURUSD": 1.502,
+      "GBPUSD": 0.749
+     }
+    },
+    "D": {
+     "before": {
+      "n": 2074,
+      "mean_bp": 0.001,
+      "sd_bp": 14.352,
+      "t": 0.0,
+      "sharpe": 0.0,
+      "win_rate": 0.479,
+      "gross_bp": 0.575
+     },
+     "after": {
+      "n": 1795,
+      "mean_bp": -0.85,
+      "sd_bp": 16.828,
+      "t": -2.14,
+      "sharpe": -0.8,
+      "win_rate": 0.465,
+      "gross_bp": -0.204,
+      "cost_bp": 0.647
+     },
+     "pairs_after_gross_bp": {
+      "AUDUSD": -0.492,
+      "EURUSD": -0.256,
+      "GBPUSD": 0.137
+     }
+    }
+   },
+   "by_year": {
+    "2012": {
+     "n": 261,
+     "mean_bp": 3.888,
+     "t": 1.98
+    },
+    "2013": {
+     "n": 260,
+     "mean_bp": 3.35,
+     "t": 1.74
+    },
+    "2014": {
+     "n": 260,
+     "mean_bp": -0.69,
+     "t": -0.45
+    },
+    "2015": {
+     "n": 260,
+     "mean_bp": 3.761,
+     "t": 1.72
+    },
+    "2016": {
+     "n": 260,
+     "mean_bp": 3.5,
+     "t": 1.42
+    },
+    "2017": {
+     "n": 260,
+     "mean_bp": 2.234,
+     "t": 1.27
+    },
+    "2018": {
+     "n": 260,
+     "mean_bp": -1.693,
+     "t": -0.86
+    },
+    "2019": {
+     "n": 260,
+     "mean_bp": 0.314,
+     "t": 0.21
+    },
+    "2020": {
+     "n": 261,
+     "mean_bp": 3.095,
+     "t": 1.08
+    },
+    "2021": {
+     "n": 260,
+     "mean_bp": -0.513,
+     "t": -0.33
+    },
+    "2022": {
+     "n": 260,
+     "mean_bp": 2.284,
+     "t": 0.77
+    },
+    "2023": {
+     "n": 260,
+     "mean_bp": 0.577,
+     "t": 0.26
+    },
+    "2024": {
+     "n": 261,
+     "mean_bp": -0.717,
+     "t": -0.41
+    },
+    "2025": {
+     "n": 260,
+     "mean_bp": -2.273,
+     "t": -1.08
+    },
+    "2026": {
+     "n": 237,
+     "mean_bp": -4.476,
+     "t": -2.46
+    }
+   },
+   "worst_day_bp": -157.329,
+   "worst_day": "2016-06-24"
+  },
+  "cheap": {
+   "all": {
+    "n": 3880,
+    "mean_bp": 2.556,
+    "sd_bp": 37.037,
+    "t": 4.3,
+    "sharpe": 1.1,
+    "win_rate": 0.525
+   },
+   "before": {
+    "n": 2081,
+    "mean_bp": 4.431,
+    "sd_bp": 37.724,
+    "t": 5.36,
+    "sharpe": 1.86,
+    "win_rate": 0.546
+   },
+   "after": {
+    "n": 1799,
+    "mean_bp": 0.387,
+    "sd_bp": 36.115,
+    "t": 0.45,
+    "sharpe": 0.17,
+    "win_rate": 0.5
+   },
+   "legs": {
+    "A": {
+     "before": {
+      "n": 1959,
+      "mean_bp": -0.075,
+      "sd_bp": 8.093,
+      "t": -0.41,
+      "sharpe": -0.15,
+      "win_rate": 0.507,
+      "gross_bp": 0.237
+     },
+     "after": {
+      "n": 1686,
+      "mean_bp": 0.084,
+      "sd_bp": 9.536,
+      "t": 0.36,
+      "sharpe": 0.14,
+      "win_rate": 0.515,
+      "gross_bp": 0.377,
+      "cost_bp": 0.293
+     },
+     "pairs_after_gross_bp": {
+      "EURUSD": 0.413,
+      "USDJPY": 0.342
+     }
+    },
+    "B": {
+     "before": {
+      "n": 1959,
+      "mean_bp": 1.044,
+      "sd_bp": 16.335,
+      "t": 2.83,
+      "sharpe": 1.01,
+      "win_rate": 0.539,
+      "gross_bp": 1.356
+     },
+     "after": {
+      "n": 1686,
+      "mean_bp": -0.217,
+      "sd_bp": 15.764,
+      "t": -0.57,
+      "sharpe": -0.22,
+      "win_rate": 0.485,
+      "gross_bp": 0.076,
+      "cost_bp": 0.293
+     },
+     "pairs_after_gross_bp": {
+      "EURUSD": 0.205,
+      "USDJPY": -0.053
+     }
+    },
+    "C": {
+     "before": {
+      "n": 2044,
+      "mean_bp": 2.702,
+      "sd_bp": 28.039,
+      "t": 4.36,
+      "sharpe": 1.53,
+      "win_rate": 0.529,
+      "gross_bp": 3.038
+     },
+     "after": {
+      "n": 1772,
+      "mean_bp": 1.143,
+      "sd_bp": 26.601,
+      "t": 1.81,
+      "sharpe": 0.68,
+      "win_rate": 0.521,
+      "gross_bp": 1.502,
+      "cost_bp": 0.359
+     },
+     "pairs_after_gross_bp": {
+      "EURUSD": 1.502
+     }
+    },
+    "D": {
+     "before": {
+      "n": 2074,
+      "mean_bp": 0.869,
+      "sd_bp": 16.203,
+      "t": 2.44,
+      "sharpe": 0.85,
+      "win_rate": 0.503,
+      "gross_bp": 1.205
+     },
+     "after": {
+      "n": 1795,
+      "mean_bp": -0.615,
+      "sd_bp": 15.872,
+      "t": -1.64,
+      "sharpe": -0.62,
+      "win_rate": 0.476,
+      "gross_bp": -0.256,
+      "cost_bp": 0.359
+     },
+     "pairs_after_gross_bp": {
+      "EURUSD": -0.256
+     }
+    }
+   },
+   "by_year": {
+    "2012": {
+     "n": 261,
+     "mean_bp": 6.901,
+     "t": 2.78
+    },
+    "2013": {
+     "n": 260,
+     "mean_bp": 6.88,
+     "t": 2.97
+    },
+    "2014": {
+     "n": 260,
+     "mean_bp": 0.941,
+     "t": 0.55
+    },
+    "2015": {
+     "n": 260,
+     "mean_bp": 7.386,
+     "t": 2.62
+    },
+    "2016": {
+     "n": 260,
+     "mean_bp": 6.956,
+     "t": 2.17
+    },
+    "2017": {
+     "n": 260,
+     "mean_bp": 4.177,
+     "t": 2.03
+    },
+    "2018": {
+     "n": 260,
+     "mean_bp": 0.929,
+     "t": 0.42
+    },
+    "2019": {
+     "n": 260,
+     "mean_bp": 1.27,
+     "t": 0.91
+    },
+    "2020": {
+     "n": 261,
+     "mean_bp": 4.489,
+     "t": 1.67
+    },
+    "2021": {
+     "n": 260,
+     "mean_bp": 1.561,
+     "t": 1.12
+    },
+    "2022": {
+     "n": 260,
+     "mean_bp": 1.65,
+     "t": 0.56
+    },
+    "2023": {
+     "n": 260,
+     "mean_bp": -0.645,
+     "t": -0.29
+    },
+    "2024": {
+     "n": 261,
+     "mean_bp": 0.764,
+     "t": 0.43
+    },
+    "2025": {
+     "n": 260,
+     "mean_bp": -3.104,
+     "t": -1.28
+    },
+    "2026": {
+     "n": 237,
+     "mean_bp": -2.256,
+     "t": -1.26
+    }
+   },
+   "worst_day_bp": -155.546,
+   "worst_day": "2025-04-03"
+  },
+  "tokyo": {
+   "all": {
+    "n": 3645,
+    "mean_bp": 0.459,
+    "sd_bp": 18.56,
+    "t": 1.49,
+    "sharpe": 0.39,
+    "win_rate": 0.523
+   },
+   "before": {
+    "n": 1959,
+    "mean_bp": 0.968,
+    "sd_bp": 18.683,
+    "t": 2.29,
+    "sharpe": 0.82,
+    "win_rate": 0.54
+   },
+   "after": {
+    "n": 1686,
+    "mean_bp": -0.133,
+    "sd_bp": 18.404,
+    "t": -0.3,
+    "sharpe": -0.11,
+    "win_rate": 0.505
+   },
+   "legs": {
+    "A": {
+     "before": {
+      "n": 1959,
+      "mean_bp": -0.075,
+      "sd_bp": 8.093,
+      "t": -0.41,
+      "sharpe": -0.15,
+      "win_rate": 0.507,
+      "gross_bp": 0.237
+     },
+     "after": {
+      "n": 1686,
+      "mean_bp": 0.084,
+      "sd_bp": 9.536,
+      "t": 0.36,
+      "sharpe": 0.14,
+      "win_rate": 0.515,
+      "gross_bp": 0.377,
+      "cost_bp": 0.293
+     },
+     "pairs_after_gross_bp": {
+      "EURUSD": 0.413,
+      "USDJPY": 0.342
+     }
+    },
+    "B": {
+     "before": {
+      "n": 1959,
+      "mean_bp": 1.044,
+      "sd_bp": 16.335,
+      "t": 2.83,
+      "sharpe": 1.01,
+      "win_rate": 0.539,
+      "gross_bp": 1.356
+     },
+     "after": {
+      "n": 1686,
+      "mean_bp": -0.217,
+      "sd_bp": 15.764,
+      "t": -0.57,
+      "sharpe": -0.22,
+      "win_rate": 0.485,
+      "gross_bp": 0.076,
+      "cost_bp": 0.293
+     },
+     "pairs_after_gross_bp": {
+      "EURUSD": 0.205,
+      "USDJPY": -0.053
+     }
+    }
+   },
+   "by_year": {
+    "2012": {
+     "n": 248,
+     "mean_bp": 2.423,
+     "t": 2.89
+    },
+    "2013": {
+     "n": 245,
+     "mean_bp": 2.829,
+     "t": 2.0
+    },
+    "2014": {
+     "n": 244,
+     "mean_bp": -0.412,
+     "t": -0.47
+    },
+    "2015": {
+     "n": 244,
+     "mean_bp": 1.519,
+     "t": 1.19
+    },
+    "2016": {
+     "n": 245,
+     "mean_bp": 1.102,
+     "t": 0.56
+    },
+    "2017": {
+     "n": 247,
+     "mean_bp": 2.007,
+     "t": 2.01
+    },
+    "2018": {
+     "n": 245,
+     "mean_bp": -1.36,
+     "t": -1.35
+    },
+    "2019": {
+     "n": 241,
+     "mean_bp": -0.414,
+     "t": -0.63
+    },
+    "2020": {
+     "n": 243,
+     "mean_bp": 3.559,
+     "t": 3.18
+    },
+    "2021": {
+     "n": 245,
+     "mean_bp": 0.235,
+     "t": 0.36
+    },
+    "2022": {
+     "n": 244,
+     "mean_bp": 1.875,
+     "t": 1.27
+    },
+    "2023": {
+     "n": 246,
+     "mean_bp": -3.086,
+     "t": -2.68
+    },
+    "2024": {
+     "n": 245,
+     "mean_bp": -0.622,
+     "t": -0.49
+    },
+    "2025": {
+     "n": 243,
+     "mean_bp": -0.834,
+     "t": -0.59
+    },
+    "2026": {
+     "n": 220,
+     "mean_bp": -2.225,
+     "t": -2.32
+    }
+   },
+   "worst_day_bp": -114.806,
+   "worst_day": "2015-03-19"
+  },
+  "eur": {
+   "all": {
+    "n": 3880,
+    "mean_bp": 2.405,
+    "sd_bp": 35.972,
+    "t": 4.17,
+    "sharpe": 1.06,
+    "win_rate": 0.527
+   },
+   "before": {
+    "n": 2081,
+    "mean_bp": 4.123,
+    "sd_bp": 37.03,
+    "t": 5.08,
+    "sharpe": 1.77,
+    "win_rate": 0.549
+   },
+   "after": {
+    "n": 1799,
+    "mean_bp": 0.418,
+    "sd_bp": 34.612,
+    "t": 0.51,
+    "sharpe": 0.19,
+    "win_rate": 0.501
+   },
+   "legs": {
+    "A": {
+     "before": {
+      "n": 1959,
+      "mean_bp": -0.071,
+      "sd_bp": 7.086,
+      "t": -0.45,
+      "sharpe": -0.16,
+      "win_rate": 0.516,
+      "gross_bp": 0.265
+     },
+     "after": {
+      "n": 1686,
+      "mean_bp": 0.054,
+      "sd_bp": 8.666,
+      "t": 0.25,
+      "sharpe": 0.1,
+      "win_rate": 0.493,
+      "gross_bp": 0.413,
+      "cost_bp": 0.359
+     },
+     "pairs_after_gross_bp": {
+      "EURUSD": 0.413
+     }
+    },
+    "B": {
+     "before": {
+      "n": 1959,
+      "mean_bp": 0.713,
+      "sd_bp": 15.316,
+      "t": 2.06,
+      "sharpe": 0.74,
+      "win_rate": 0.522,
+      "gross_bp": 1.049
+     },
+     "after": {
+      "n": 1686,
+      "mean_bp": -0.154,
+      "sd_bp": 12.99,
+      "t": -0.49,
+      "sharpe": -0.19,
+      "win_rate": 0.486,
+      "gross_bp": 0.205,
+      "cost_bp": 0.359
+     },
+     "pairs_after_gross_bp": {
+      "EURUSD": 0.205
+     }
+    },
+    "C": {
+     "before": {
+      "n": 2044,
+      "mean_bp": 2.702,
+      "sd_bp": 28.039,
+      "t": 4.36,
+      "sharpe": 1.53,
+      "win_rate": 0.529,
+      "gross_bp": 3.038
+     },
+     "after": {
+      "n": 1772,
+      "mean_bp": 1.143,
+      "sd_bp": 26.601,
+      "t": 1.81,
+      "sharpe": 0.68,
+      "win_rate": 0.521,
+      "gross_bp": 1.502,
+      "cost_bp": 0.359
+     },
+     "pairs_after_gross_bp": {
+      "EURUSD": 1.502
+     }
+    },
+    "D": {
+     "before": {
+      "n": 2074,
+      "mean_bp": 0.869,
+      "sd_bp": 16.203,
+      "t": 2.44,
+      "sharpe": 0.85,
+      "win_rate": 0.503,
+      "gross_bp": 1.205
+     },
+     "after": {
+      "n": 1795,
+      "mean_bp": -0.615,
+      "sd_bp": 15.872,
+      "t": -1.64,
+      "sharpe": -0.62,
+      "win_rate": 0.476,
+      "gross_bp": -0.256,
+      "cost_bp": 0.359
+     },
+     "pairs_after_gross_bp": {
+      "EURUSD": -0.256
+     }
+    }
+   },
+   "by_year": {
+    "2012": {
+     "n": 261,
+     "mean_bp": 7.887,
+     "t": 3.06
+    },
+    "2013": {
+     "n": 260,
+     "mean_bp": 5.079,
+     "t": 2.36
+    },
+    "2014": {
+     "n": 260,
+     "mean_bp": 0.778,
+     "t": 0.46
+    },
+    "2015": {
+     "n": 260,
+     "mean_bp": 6.313,
+     "t": 2.14
+    },
+    "2016": {
+     "n": 260,
+     "mean_bp": 7.156,
+     "t": 2.49
+    },
+    "2017": {
+     "n": 260,
+     "mean_bp": 3.543,
+     "t": 1.72
+    },
+    "2018": {
+     "n": 260,
+     "mean_bp": 0.869,
+     "t": 0.39
+    },
+    "2019": {
+     "n": 260,
+     "mean_bp": 1.348,
+     "t": 0.99
+    },
+    "2020": {
+     "n": 261,
+     "mean_bp": 4.92,
+     "t": 1.89
+    },
+    "2021": {
+     "n": 260,
+     "mean_bp": 1.192,
+     "t": 0.88
+    },
+    "2022": {
+     "n": 260,
+     "mean_bp": 1.248,
+     "t": 0.43
+    },
+    "2023": {
+     "n": 260,
+     "mean_bp": 0.688,
+     "t": 0.33
+    },
+    "2024": {
+     "n": 261,
+     "mean_bp": 0.501,
+     "t": 0.3
+    },
+    "2025": {
+     "n": 260,
+     "mean_bp": -3.262,
+     "t": -1.41
+    },
+    "2026": {
+     "n": 237,
+     "mean_bp": -2.65,
+     "t": -1.53
+    }
+   },
+   "worst_day_bp": -167.623,
+   "worst_day": "2016-06-24"
+  }
+ },
+ "candidate": {
+  "design": "eur",
+  "go": false,
+  "unit_bp": 37.0,
+  "illustration": {
+   "note": "the meter run over the screening period itself (not evidence)",
+   "end_value": 0.353,
+   "first_pass_day": null,
+   "max_value": 11.859,
+   "worst_cap_hits": 0
+  }
+ },
+ "runtime_s": 3.0
+}
