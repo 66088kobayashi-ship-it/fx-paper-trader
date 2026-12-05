@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0f17">
 <meta name="robots" content="noindex">
-<title>ペーパートレード · ETF v2 / FX v1</title>
+<title>ペーパートレード · フォワード記録</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f17'/%3E%3Cpath d='M5 22l7-7 5 4 10-11' stroke='%2322c55e' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -23,14 +23,34 @@
   </div>
   <div class="stale" id="stale" hidden></div>
   <nav class="seg" role="tablist">
+    <button data-tab="home" role="tab">まとめ</button>
     <button data-tab="etf" role="tab">ETF v2</button>
-    <button data-tab="fx" role="tab">FX v1</button>
+    <button data-tab="fx" role="tab">FX</button>
     <button data-tab="research" role="tab">検証</button>
   </nav>
 </header>
 
 <main>
-  <!-- ETF v2 (default tab) -->
+  <!-- まとめ (default tab): the three forward records at a glance -->
+  <section class="card" data-view="home" id="hm-now">
+    <h2>フォワード記録の現在地 <small id="hm-sub"></small></h2>
+    <div class="variants" id="hm-recs"></div>
+    <p class="note" id="hm-note"></p>
+  </section>
+
+  <section class="card" data-view="home" id="hm-sched">
+    <h2>判定の日程 <small>事前登録で決めた日と基準</small></h2>
+    <div class="sched" id="hm-dates"></div>
+    <p class="note" id="hm-dnote"></p>
+  </section>
+
+  <section class="card" data-view="home" id="hm-month">
+    <h2>月ごとの結果 <small>コスト控除後</small></h2>
+    <table class="pairs" id="hm-months"></table>
+    <p class="note" id="hm-mnote"></p>
+  </section>
+
+  <!-- ETF v2 -->
   <section class="card" data-view="etf" id="ep-status">
     <h2>フォワード成績 <small id="etfp-sub"></small></h2>
     <div class="kpis small-kpis" id="etfp-kpis"></div>

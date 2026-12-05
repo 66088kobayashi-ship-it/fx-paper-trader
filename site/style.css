@@ -41,7 +41,7 @@ body {
 .down { color: var(--down); }
 .stale { margin-top: 8px; font-size: 12px; color: #fbbf24; background: rgba(251, 191, 36, 0.1); border-radius: 8px; padding: 6px 10px; }
 
-.seg { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; margin-top: 10px; background: var(--panel); padding: 3px; border-radius: 10px; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 10px; background: var(--panel); padding: 3px; border-radius: 10px; }
 .seg button { appearance: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; font-size: 13px; padding: 7px 0; border-radius: 8px; }
 .seg button.on { background: var(--panel-2); color: var(--text); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset; }
 
@@ -214,3 +214,26 @@ h3.sub { font-size: 12px; color: var(--muted); font-weight: 700; margin: 14px 0 
 .alloc .hd span:nth-child(2) { text-align: right; padding-right: 6px; }
 .alloc .hd span:nth-child(3) { padding-left: 6px; }
 .tag:empty { display: none; }
+
+/* まとめ tab */
+.card { scroll-margin-top: 130px; }
+#hm-recs .lab { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#hm-recs .lab small { color: var(--muted); font-weight: 500; font-size: 11px; margin-left: 4px; }
+#hm-recs .m div small { display: block; font-size: 10.5px; color: var(--muted); line-height: 1.3; margin-top: 1px; }
+.go { appearance: none; border: 1px solid var(--line); background: transparent; color: var(--accent); font: inherit; font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; flex: none; }
+.sched { display: grid; gap: 8px; }
+.sched .d { background: var(--panel-2); border-radius: 10px; padding: 10px 12px; }
+.sched .d.soon { box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.45) inset; }
+.sched .d.due { box-shadow: 0 0 0 1px var(--accent) inset; }
+.sched .dh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.sched .dh b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.sched .dh span { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.sched .dh span.soon { color: #fbbf24; }
+.sched .dh span.due { color: var(--accent); }
+.sched ul { list-style: none; margin: 0; padding: 0; }
+.sched li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.55; }
+.sched li:first-child { border-top: 0; padding-top: 0; }
+.sched li .who { display: block; font-weight: 700; font-size: 11.5px; }
+.sched li .rule { display: block; }
+.sched li .now { display: block; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.pairs tr.tot td { border-top: 1px solid rgba(148, 163, 184, 0.35); font-weight: 700; }

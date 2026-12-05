@@ -361,7 +361,8 @@ def _fake_api(ages_h: dict, dash_age_h: float, now):
         if "github.io" in url:
             return {"generated_at": (now - pd.Timedelta(hours=dash_age_h)).isoformat()}
         wf = url.split("/workflows/")[1].split("/")[0]
-        return {"workflow_runs": [{"updated_at": (now - pd.Timedelta(hours=ages_h[wf])).isoformat()}]}
+        ts = (now - pd.Timedelta(hours=ages_h[wf])).isoformat()
+        return {"workflow_runs": [{"updated_at": ts, "created_at": ts}]}
     return api
 
 
@@ -372,7 +373,7 @@ def test_health_ok_and_stale(tmp_path):
     (tmp_path / "state" / "etf_paper.json").write_text(json.dumps({"last_date": "2026-12-08"}))
     (tmp_path / "state" / "gotobi_paper.json").write_text(json.dumps({"last_day": "2026-12-09"}))
     (tmp_path / "state" / "econmom_paper.json").write_text(json.dumps({"last_date": "2026-12-09", "pending": None}))
-    good = {"update.yml": 1, "etf-paper.yml": 20, "research.yml": 50, "gotobi-paper.yml": 20, "econmom-paper.yml": 20}
+    good = {"update.yml": 1, "etf-paper.yml": 20, "research.yml": 50, "gotobi-paper.yml": 20, "econmom-paper.yml": 20, "tick.yml": 0.5}
     hard, soft = health.run_checks(now, "o/r", None, api=_fake_api(good, 0.5, now), probe=lambda u: (True, ""), root=tmp_path)
     assert hard == [] and soft == []
     bad = {**good, "update.yml": 7}
