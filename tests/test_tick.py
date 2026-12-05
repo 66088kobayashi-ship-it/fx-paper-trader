@@ -58,12 +58,27 @@ def test_run_starts_only_overdue_workflows(tmp_path):
     }
     started_calls = []
     started, errors = tick.run(now, "o/r", None, runs_of=lambda repo, wf, tok: history[wf],
-                               start=lambda repo, wf, tok: started_calls.append(wf), root=tmp_path)
+                               start=lambda repo, wf, tok: started_calls.append(wf), root=tmp_path, state_of=_active)
     assert started == ["etf-paper.yml"] == started_calls and errors == []
     # within the grace period GitHub's own trigger gets a chance first
     started, _ = tick.run(utc(2026, 12, 3, 5, 12), "o/r", None, runs_of=lambda repo, wf, tok: history[wf],
-                          start=lambda *a: None, root=tmp_path)
+                          start=lambda *a: None, root=tmp_path, state_of=_active)
     assert "update.yml" not in started
+
+
+def _active(*a):
+    return "active"
+
+
+def test_disabled_workflow_is_skipped(tmp_path):
+    wfdir = tmp_path / ".github" / "workflows"
+    wfdir.mkdir(parents=True)
+    (wfdir / "shape-fetch.yml").write_text('on:\n  schedule:\n    - cron: "17 */2 * * *"\n')
+    calls = []
+    started, errors = tick.run(utc(2026, 12, 3, 4, 40), "o/r", None, runs_of=lambda *a: [],
+                               start=lambda repo, wf, tok: calls.append(wf), root=tmp_path,
+                               state_of=lambda repo, wf, tok: "disabled_manually")
+    assert started == [] == calls and errors == []
 
 
 def test_api_error_is_reported_not_raised(tmp_path):

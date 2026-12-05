@@ -1,0 +1,98 @@
+name: shape
+
+# fx_shape_v1 (PREREGISTRATION.md): intraday entry / stop / target from the chart shape.
+#   1. fetch  Dukascopy minute candles since 2012 until the log says "cache complete"
+#             (about 100 minutes per run; the cache carries over between runs).
+#             shape-fetch.yml does this every 2 hours and starts check when done.
+#   2. check  data, decision counts, label stats before 2016 only (no model, no main-period result)
+#   3. commit the final pre-registration (fx_shape_v1 補足)
+#   4. run    once
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "fetch = fill the minute cache / check = data and label stats only / run = the pre-registered test / export = 15-minute bars to the dev-data branch"
+        type: choice
+        options: [fetch, check, run, export]
+        default: fetch
+
+concurrency:
+  group: fx-shape
+  cancel-in-progress: false
+
+jobs:
+  shape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: write
+      actions: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # research_shape.py records the pre-registration commit
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements-research.txt
+
+      - name: Restore minute cache
+        uses: actions/cache/restore@v6
+        with:
+          path: cache/dukascopy
+          key: dukascopy-usdjpy-m1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: dukascopy-usdjpy-m1-
+
+      - if: inputs.mode != 'export'
+        run: python -m pytest -q tests/test_barrier.py tests/test_shape.py tests/test_dukascopy.py
+
+      - id: shape
+        run: python -u research_shape.py ${{ inputs.mode == 'fetch' && '--fetch' || inputs.mode == 'check' && '--check' || inputs.mode == 'export' && '--export cache/export/usdjpy_m15.csv.gz' || '' }} --budget-min 100
+
+      - name: Save minute cache
+        # runs even when the fetch step failed: the months already downloaded must be kept
+        if: always() && inputs.mode == 'fetch' && hashFiles('cache/dukascopy/**') != '' && (steps.shape.outputs.fetched != '0' || steps.shape.outputs.days != '0')
+        uses: actions/cache/save@v6
+        with:
+          path: cache/dukascopy
+          key: dukascopy-usdjpy-m1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Push the bars to the dev-data branch
+        # USD/JPY is the development set for fx_shape_v2 (already seen in fx_shape_v1).
+        # An orphan branch keeps the data out of main's history.
+        if: inputs.mode == 'export'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --orphan dev-data
+          cp cache/export/usdjpy_m15.csv.gz .
+          git add usdjpy_m15.csv.gz
+          git commit -m "dev-data: USD/JPY 15-minute BID bars (Dukascopy) [skip ci]"
+          git push -f origin dev-data
+
+      - name: Commit result
+        if: inputs.mode == 'run'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/research/shape.json
+          if git diff --cached --quiet; then
+            echo "unchanged"
+          else
+            git commit -m "shape: fx_shape_v1 result [skip ci]"
+            for i in 1 2 3 4 5; do
+              git pull --rebase --autostash && git push && break
+              sleep $((i * 5))
+            done
+          fi
+
+      - name: Alert on failure
+        if: failure()
+        uses: ./.github/actions/alert
+        with:
+          title: "⚠ ${{ github.workflow }} が失敗"
+          body: "ワークフロー ${{ github.workflow }} が失敗しました。結果は記録していません。原因はログを確認してください。"

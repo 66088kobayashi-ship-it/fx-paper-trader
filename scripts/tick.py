@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TARGETS = ["update.yml", "etf-paper.yml", "gotobi-paper.yml", "econmom-paper.yml", "health.yml", "research.yml"]
+TARGETS = ["update.yml", "etf-paper.yml", "gotobi-paper.yml", "econmom-paper.yml", "health.yml", "research.yml", "shape-fetch.yml"]
 GRACE = timedelta(minutes=10)  # give GitHub's own trigger a head start
 LOOKBACK = timedelta(days=8)  # covers the weekly research slot
 API = "https://api.github.com"
@@ -99,11 +99,17 @@ def list_runs(repo: str, wf: str, token: str | None) -> list[dict]:
     return _req("GET", f"{API}/repos/{repo}/actions/workflows/{wf}/runs?per_page=20", token)["workflow_runs"]
 
 
+def workflow_state(repo: str, wf: str, token: str | None) -> str:
+    """"active", or "disabled_manually" etc. (shape-fetch turns itself off when done)."""
+    return _req("GET", f"{API}/repos/{repo}/actions/workflows/{wf}", token)["state"]
+
+
 def dispatch(repo: str, wf: str, token: str | None, ref: str = "main") -> None:
     _req("POST", f"{API}/repos/{repo}/actions/workflows/{wf}/dispatches", token, {"ref": ref})
 
 
-def run(now: datetime, repo: str, token: str | None, dry: bool = False, runs_of=list_runs, start=dispatch, root: Path = ROOT) -> tuple[list[str], list[str]]:
+def run(now: datetime, repo: str, token: str | None, dry: bool = False, runs_of=list_runs, start=dispatch, root: Path = ROOT,
+        state_of=workflow_state) -> tuple[list[str], list[str]]:
     started, errors = [], []
     for wf in TARGETS:
         path = root / ".github" / "workflows" / wf
@@ -115,6 +121,9 @@ def run(now: datetime, repo: str, token: str | None, dry: bool = False, runs_of=
             last = max((r["created_at"] for r in runs), default=None)
             due = is_due(slot, runs)
             print(f"[tick] {wf:<17} slot {slot:%Y-%m-%d %H:%M}Z  last run {last}  -> {'START' if due else 'ok'}" if slot else f"[tick] {wf}: no slot")
+            if due and state_of(repo, wf, token) != "active":
+                print(f"[tick] {wf}: disabled, skipped")
+                continue
             if due:
                 if not dry:
                     start(repo, wf, token)

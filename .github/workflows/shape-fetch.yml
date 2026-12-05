@@ -1,0 +1,66 @@
+name: shape-fetch
+
+# fx_shape_v1: fills the Dukascopy minute cache every 2 hours until it is complete.
+# The datafeed throttles (connections time out for a while), so each run downloads
+# what it can and keeps it; the next run resumes. When the cache is complete this
+# workflow starts `shape` (mode=check) once and turns itself off. tick.py also starts
+# it (GitHub's schedule is best effort) and skips it once it is disabled.
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: fx-shape # never alongside `shape`: both write the same cache
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    permissions:
+      contents: read
+      actions: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements-research.txt
+
+      - name: Restore minute cache
+        uses: actions/cache/restore@v6
+        with:
+          path: cache/dukascopy
+          key: dukascopy-usdjpy-m1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: dukascopy-usdjpy-m1-
+
+      - id: fetch
+        run: python -u research_shape.py --fetch --budget-min 100
+
+      - name: Save minute cache
+        # also after a failed step: months already downloaded must be kept
+        if: always() && hashFiles('cache/dukascopy/**') != '' && (steps.fetch.outputs.fetched != '0' || steps.fetch.outputs.days != '0')
+        uses: actions/cache/save@v6
+        with:
+          path: cache/dukascopy
+          key: dukascopy-usdjpy-m1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Cache complete → start check, stop this schedule
+        if: steps.fetch.outputs.complete == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run shape.yml --ref "${{ github.ref_name }}" -f mode=check
+          gh workflow disable shape-fetch.yml
+
+      - name: Alert on failure
+        if: failure()
+        uses: ./.github/actions/alert
+        with:
+          title: "⚠ ${{ github.workflow }} が失敗"
+          body: "ワークフロー ${{ github.workflow }} が失敗しました。取得済みの月はキャッシュに残っています。原因はログを確認してください。"
