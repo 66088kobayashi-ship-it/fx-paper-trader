@@ -97,7 +97,8 @@ v1 の不合格を受けて、USD/JPY（v1 で主期間まで見たデータ）�
 
 - `shape` を mode=export で実行すると、USD/JPY の15分足が `dev-data` ブランチに置かれる
 - `python research_shape_dev.py --bars-csv usdjpy_m15.csv.gz [--variants v1,h1_ctx2_s]` → `site/research/shape_dev.json`
-- 選んだ方法（`h1_ctx2_s`：1時間足、文脈の特徴量12個、日本時間 9:00〜翌3:00 のみ）を `PREREGISTRATION.md` に下書き。判定は EUR/USD・GBP/USD・AUD/USD で1回だけ（実装はこれから）
+- 選んだ方法（`h1_ctx2_s`：1時間足、文脈の特徴量12個、日本時間 9:00〜翌3:00 のみ）を `PREREGISTRATION.md` に登録。判定は EUR/USD・GBP/USD・AUD/USD で1回だけ
+- 判定：`shape-v2` ワークフロー（`research_shape_v2.py`）を `fetch`（Dukascopy の1時間足、月ごとのファイル）→ `check` → 事前登録の確定 → `run` の順に実行 → `site/research/shape_v2.json`
 
 ### fx_replicate_v1（論文の予測ルールを論文の期間の後で検証）
 
