@@ -1,0 +1,1303 @@
+{
+ "set": "USD/JPY development (seen in fx_shape_v1)",
+ "main_start": "2016-01-01",
+ "null_runs": 20,
+ "variants": {
+  "v1": {
+   "variant": "v1",
+   "spec": {},
+   "n_trades": 7477,
+   "avg_r": 0.0295,
+   "t": 1.69,
+   "sharpe": 0.51,
+   "avg_r_h1": 0.0229,
+   "avg_r_h2": 0.0487,
+   "total_r": 220.2,
+   "max_dd_r": 135.5,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": false,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": false,
+   "top10_pred": 0.1383,
+   "top10_realized": 0.0404,
+   "trades_per_year": {
+    "2016": 1519,
+    "2017": 1342,
+    "2018": 1025,
+    "2019": 817,
+    "2020": 616,
+    "2021": 565,
+    "2022": 470,
+    "2023": 337,
+    "2024": 312,
+    "2025": 234,
+    "2026": 240
+   },
+   "importance": {
+    "mod": 0.091,
+    "mom_1d": 0.091,
+    "day_move": 0.07,
+    "vol_regime": 0.069,
+    "jst_min": 0.056,
+    "dow": 0.032
+   },
+   "runtime_s": 227.7
+  },
+  "ctx": {
+   "variant": "ctx",
+   "spec": {
+    "features": "ctx"
+   },
+   "n_trades": 6555,
+   "avg_r": -0.0037,
+   "t": -0.2,
+   "sharpe": -0.06,
+   "avg_r_h1": -0.0054,
+   "avg_r_h2": -0.0011,
+   "total_r": -24.4,
+   "max_dd_r": 87.9,
+   "null_beat": 0.95,
+   "criteria": {
+    "t>=2": false,
+    "sharpe>=0.5": false,
+    "halves>0": false,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": false,
+   "top10_pred": 0.1575,
+   "top10_realized": 0.0148,
+   "trades_per_year": {
+    "2016": 1126,
+    "2017": 1057,
+    "2018": 663,
+    "2019": 504,
+    "2020": 439,
+    "2021": 472,
+    "2022": 1231,
+    "2023": 349,
+    "2024": 295,
+    "2025": 233,
+    "2026": 186
+   },
+   "importance": {
+    "dom": 0.159,
+    "trend_d200": 0.12,
+    "mod": 0.105,
+    "mom_1d": 0.095,
+    "jst_min": 0.082,
+    "vol_regime": 0.066
+   },
+   "runtime_s": 58.4
+  },
+  "v1x": {
+   "variant": "v1x",
+   "spec": {
+    "features": "v1x"
+   },
+   "n_trades": 6931,
+   "avg_r": 0.009,
+   "t": 0.51,
+   "sharpe": 0.15,
+   "avg_r_h1": -0.0124,
+   "avg_r_h2": 0.046,
+   "total_r": 62.1,
+   "max_dd_r": 115.1,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": false,
+    "sharpe>=0.5": false,
+    "halves>0": false,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": false,
+   "top10_pred": 0.1492,
+   "top10_realized": 0.0268,
+   "trades_per_year": {
+    "2016": 1224,
+    "2017": 1113,
+    "2018": 788,
+    "2019": 556,
+    "2020": 476,
+    "2021": 486,
+    "2022": 1208,
+    "2023": 351,
+    "2024": 281,
+    "2025": 225,
+    "2026": 223
+   },
+   "importance": {
+    "dom": 0.108,
+    "mod": 0.084,
+    "trend_d200": 0.077,
+    "jst_min": 0.069,
+    "mom_1d": 0.065,
+    "vol_regime": 0.044
+   },
+   "runtime_s": 219.1
+  },
+  "wide": {
+   "variant": "wide",
+   "spec": {
+    "sl": [
+     2.0,
+     3.0
+    ],
+    "tp": [
+     2.0,
+     3.0,
+     4.0
+    ]
+   },
+   "n_trades": 4841,
+   "avg_r": 0.0439,
+   "t": 2.56,
+   "sharpe": 0.77,
+   "avg_r_h1": 0.0523,
+   "avg_r_h2": 0.025,
+   "total_r": 212.5,
+   "max_dd_r": 38.7,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": true,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": true,
+   "top10_pred": 0.1316,
+   "top10_realized": 0.0323,
+   "trades_per_year": {
+    "2016": 914,
+    "2017": 715,
+    "2018": 579,
+    "2019": 565,
+    "2020": 398,
+    "2021": 386,
+    "2022": 353,
+    "2023": 256,
+    "2024": 274,
+    "2025": 198,
+    "2026": 203
+   },
+   "importance": {
+    "mom_1d": 0.141,
+    "mod": 0.108,
+    "vol_regime": 0.079,
+    "day_move": 0.077,
+    "jst_min": 0.06,
+    "dow": 0.038
+   },
+   "runtime_s": 219.3
+  },
+  "few": {
+   "variant": "few",
+   "spec": {
+    "sl": [
+     2.0
+    ],
+    "tp": [
+     2.0,
+     3.0
+    ]
+   },
+   "n_trades": 2858,
+   "avg_r": 0.0451,
+   "t": 2.18,
+   "sharpe": 0.62,
+   "avg_r_h1": 0.0399,
+   "avg_r_h2": 0.0645,
+   "total_r": 129.0,
+   "max_dd_r": 38.1,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": true,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": true,
+   "top10_pred": 0.1009,
+   "top10_realized": 0.0276,
+   "trades_per_year": {
+    "2016": 705,
+    "2017": 561,
+    "2018": 389,
+    "2019": 297,
+    "2020": 210,
+    "2021": 180,
+    "2022": 173,
+    "2023": 90,
+    "2024": 99,
+    "2025": 78,
+    "2026": 76
+   },
+   "importance": {
+    "mom_1d": 0.127,
+    "mod": 0.102,
+    "day_move": 0.075,
+    "vol_regime": 0.07,
+    "jst_min": 0.059,
+    "dow": 0.036
+   },
+   "runtime_s": 80.3
+  },
+  "q5": {
+   "variant": "q5",
+   "spec": {
+    "threshold_mode": "quantile",
+    "threshold": 0.0
+   },
+   "n_trades": 4760,
+   "avg_r": 0.05,
+   "t": 2.25,
+   "sharpe": 0.67,
+   "avg_r_h1": 0.047,
+   "avg_r_h2": 0.0531,
+   "total_r": 238.0,
+   "max_dd_r": 60.5,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": true,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": true,
+   "top10_pred": 0.1383,
+   "top10_realized": 0.0404,
+   "trades_per_year": {
+    "2016": 392,
+    "2017": 462,
+    "2018": 422,
+    "2019": 456,
+    "2020": 468,
+    "2021": 464,
+    "2022": 383,
+    "2023": 471,
+    "2024": 427,
+    "2025": 443,
+    "2026": 372
+   },
+   "importance": {
+    "mod": 0.091,
+    "mom_1d": 0.091,
+    "day_move": 0.07,
+    "vol_regime": 0.069,
+    "jst_min": 0.056,
+    "dow": 0.032
+   },
+   "runtime_s": 221.1
+  },
+  "h1": {
+   "variant": "h1",
+   "spec": {
+    "bar_minutes": 60,
+    "window": 24,
+    "max_hold": 6,
+    "min_bars_left": 1,
+    "vol_lookback": 480,
+    "min_data_in_leaf": 1000,
+    "train_stride": 1,
+    "q_window": 500
+   },
+   "n_trades": 4342,
+   "avg_r": 0.04,
+   "t": 2.05,
+   "sharpe": 0.61,
+   "avg_r_h1": 0.0181,
+   "avg_r_h2": 0.0816,
+   "total_r": 173.7,
+   "max_dd_r": 59.2,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": true,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": true,
+   "top10_pred": 0.179,
+   "top10_realized": 0.064,
+   "trades_per_year": {
+    "2016": 731,
+    "2017": 620,
+    "2018": 472,
+    "2019": 489,
+    "2020": 380,
+    "2021": 290,
+    "2022": 316,
+    "2023": 287,
+    "2024": 310,
+    "2025": 223,
+    "2026": 224
+   },
+   "importance": {
+    "vol_regime": 0.093,
+    "mod": 0.075,
+    "day_move": 0.057,
+    "jst_min": 0.045,
+    "mom_1d": 0.042,
+    "dow": 0.035
+   },
+   "runtime_s": 88.4
+  },
+  "h1_ctx": {
+   "variant": "h1_ctx",
+   "spec": {
+    "bar_minutes": 60,
+    "window": 24,
+    "max_hold": 6,
+    "min_bars_left": 1,
+    "vol_lookback": 480,
+    "min_data_in_leaf": 1000,
+    "train_stride": 1,
+    "q_window": 500,
+    "features": "ctx"
+   },
+   "n_trades": 4958,
+   "avg_r": 0.0504,
+   "t": 2.76,
+   "sharpe": 0.81,
+   "avg_r_h1": 0.0156,
+   "avg_r_h2": 0.1111,
+   "total_r": 249.9,
+   "max_dd_r": 60.5,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": true,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": true,
+   "top10_pred": 0.1884,
+   "top10_realized": 0.0642,
+   "trades_per_year": {
+    "2016": 829,
+    "2017": 685,
+    "2018": 547,
+    "2019": 518,
+    "2020": 382,
+    "2021": 389,
+    "2022": 504,
+    "2023": 357,
+    "2024": 286,
+    "2025": 234,
+    "2026": 227
+   },
+   "importance": {
+    "dom": 0.18,
+    "trend_d200": 0.119,
+    "vol_regime": 0.099,
+    "mom_1d": 0.091,
+    "mod": 0.088,
+    "jst_min": 0.079
+   },
+   "runtime_s": 29.1
+  },
+  "h1_ctx_q5": {
+   "variant": "h1_ctx_q5",
+   "spec": {
+    "bar_minutes": 60,
+    "window": 24,
+    "max_hold": 6,
+    "min_bars_left": 1,
+    "vol_lookback": 480,
+    "min_data_in_leaf": 1000,
+    "train_stride": 1,
+    "q_window": 500,
+    "features": "ctx",
+    "threshold_mode": "quantile",
+    "threshold": 0.0
+   },
+   "n_trades": 1491,
+   "avg_r": 0.0663,
+   "t": 1.89,
+   "sharpe": 0.54,
+   "avg_r_h1": 0.0016,
+   "avg_r_h2": 0.1328,
+   "total_r": 98.8,
+   "max_dd_r": 51.5,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": false,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": false,
+   "top10_pred": 0.1884,
+   "top10_realized": 0.0642,
+   "trades_per_year": {
+    "2016": 132,
+    "2017": 131,
+    "2018": 128,
+    "2019": 165,
+    "2020": 131,
+    "2021": 162,
+    "2022": 146,
+    "2023": 137,
+    "2024": 125,
+    "2025": 123,
+    "2026": 111
+   },
+   "importance": {
+    "dom": 0.18,
+    "trend_d200": 0.119,
+    "vol_regime": 0.099,
+    "mom_1d": 0.091,
+    "mod": 0.088,
+    "jst_min": 0.079
+   },
+   "runtime_s": 29.1
+  },
+  "ctx_wide_q5": {
+   "variant": "ctx_wide_q5",
+   "spec": {
+    "features": "ctx",
+    "sl": [
+     2.0,
+     3.0
+    ],
+    "tp": [
+     2.0,
+     3.0,
+     4.0
+    ],
+    "threshold_mode": "quantile",
+    "threshold": 0.0
+   },
+   "n_trades": 2041,
+   "avg_r": 0.04,
+   "t": 1.49,
+   "sharpe": 0.43,
+   "avg_r_h1": 0.008,
+   "avg_r_h2": 0.0699,
+   "total_r": 81.7,
+   "max_dd_r": 51.1,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": false,
+    "sharpe>=0.5": false,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": false,
+   "top10_pred": 0.1561,
+   "top10_realized": 0.0301,
+   "trades_per_year": {
+    "2016": 188,
+    "2017": 182,
+    "2018": 167,
+    "2019": 186,
+    "2020": 167,
+    "2021": 197,
+    "2022": 211,
+    "2023": 192,
+    "2024": 185,
+    "2025": 184,
+    "2026": 182
+   },
+   "importance": {
+    "dom": 0.205,
+    "trend_d200": 0.133,
+    "mom_1d": 0.099,
+    "mod": 0.095,
+    "jst_min": 0.094,
+    "vol_regime": 0.068
+   },
+   "runtime_s": 56.5
+  },
+  "ctx_few_q5": {
+   "variant": "ctx_few_q5",
+   "spec": {
+    "features": "ctx",
+    "sl": [
+     2.0
+    ],
+    "tp": [
+     2.0,
+     3.0
+    ],
+    "threshold_mode": "quantile",
+    "threshold": 0.0
+   },
+   "n_trades": 2184,
+   "avg_r": 0.0563,
+   "t": 2.36,
+   "sharpe": 0.68,
+   "avg_r_h1": 0.026,
+   "avg_r_h2": 0.0823,
+   "total_r": 123.0,
+   "max_dd_r": 21.9,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": true,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": true,
+   "top10_pred": 0.127,
+   "top10_realized": 0.0209,
+   "trades_per_year": {
+    "2016": 187,
+    "2017": 185,
+    "2018": 173,
+    "2019": 180,
+    "2020": 179,
+    "2021": 208,
+    "2022": 237,
+    "2023": 203,
+    "2024": 209,
+    "2025": 213,
+    "2026": 210
+   },
+   "importance": {
+    "dom": 0.187,
+    "trend_d200": 0.13,
+    "mom_1d": 0.1,
+    "mod": 0.098,
+    "jst_min": 0.095,
+    "vol_regime": 0.064
+   },
+   "runtime_s": 21.0
+  },
+  "h1_q5": {
+   "variant": "h1_q5",
+   "spec": {
+    "bar_minutes": 60,
+    "window": 24,
+    "max_hold": 6,
+    "min_bars_left": 1,
+    "vol_lookback": 480,
+    "min_data_in_leaf": 1000,
+    "train_stride": 1,
+    "q_window": 500,
+    "threshold_mode": "quantile",
+    "threshold": 0.0
+   },
+   "n_trades": 1762,
+   "avg_r": 0.0548,
+   "t": 1.71,
+   "sharpe": 0.51,
+   "avg_r_h1": -0.0024,
+   "avg_r_h2": 0.1178,
+   "total_r": 96.6,
+   "max_dd_r": 39.2,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": false,
+    "sharpe>=0.5": true,
+    "halves>0": false,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": false,
+   "top10_pred": 0.179,
+   "top10_realized": 0.064,
+   "trades_per_year": {
+    "2016": 171,
+    "2017": 161,
+    "2018": 161,
+    "2019": 174,
+    "2020": 169,
+    "2021": 175,
+    "2022": 162,
+    "2023": 165,
+    "2024": 159,
+    "2025": 142,
+    "2026": 123
+   },
+   "importance": {
+    "vol_regime": 0.093,
+    "mod": 0.075,
+    "day_move": 0.057,
+    "jst_min": 0.045,
+    "mom_1d": 0.042,
+    "dow": 0.035
+   },
+   "runtime_s": 89.4
+  },
+  "h1_wide": {
+   "variant": "h1_wide",
+   "spec": {
+    "bar_minutes": 60,
+    "window": 24,
+    "max_hold": 6,
+    "min_bars_left": 1,
+    "vol_lookback": 480,
+    "min_data_in_leaf": 1000,
+    "train_stride": 1,
+    "q_window": 500,
+    "sl": [
+     2.0,
+     3.0
+    ],
+    "tp": [
+     2.0,
+     3.0,
+     4.0
+    ]
+   },
+   "n_trades": 1843,
+   "avg_r": 0.0627,
+   "t": 3.13,
+   "sharpe": 0.91,
+   "avg_r_h1": 0.0234,
+   "avg_r_h2": 0.1329,
+   "total_r": 115.6,
+   "max_dd_r": 22.7,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": true,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": true,
+   "top10_pred": 0.1237,
+   "top10_realized": 0.05,
+   "trades_per_year": {
+    "2016": 371,
+    "2017": 275,
+    "2018": 162,
+    "2019": 176,
+    "2020": 142,
+    "2021": 115,
+    "2022": 116,
+    "2023": 125,
+    "2024": 139,
+    "2025": 97,
+    "2026": 125
+   },
+   "importance": {
+    "vol_regime": 0.12,
+    "mod": 0.077,
+    "day_move": 0.059,
+    "jst_min": 0.058,
+    "mom_1d": 0.037,
+    "dow": 0.036
+   },
+   "runtime_s": 87.7
+  },
+  "h1_few": {
+   "variant": "h1_few",
+   "spec": {
+    "bar_minutes": 60,
+    "window": 24,
+    "max_hold": 6,
+    "min_bars_left": 1,
+    "vol_lookback": 480,
+    "min_data_in_leaf": 1000,
+    "train_stride": 1,
+    "q_window": 500,
+    "sl": [
+     2.0
+    ],
+    "tp": [
+     2.0,
+     3.0
+    ]
+   },
+   "n_trades": 1325,
+   "avg_r": 0.0413,
+   "t": 1.86,
+   "sharpe": 0.54,
+   "avg_r_h1": 0.0105,
+   "avg_r_h2": 0.1021,
+   "total_r": 54.7,
+   "max_dd_r": 30.0,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": false,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": false,
+   "top10_pred": 0.1058,
+   "top10_realized": 0.0372,
+   "trades_per_year": {
+    "2016": 299,
+    "2017": 228,
+    "2018": 132,
+    "2019": 110,
+    "2020": 78,
+    "2021": 74,
+    "2022": 79,
+    "2023": 87,
+    "2024": 88,
+    "2025": 77,
+    "2026": 73
+   },
+   "importance": {
+    "vol_regime": 0.114,
+    "mod": 0.077,
+    "day_move": 0.06,
+    "jst_min": 0.053,
+    "mom_1d": 0.04,
+    "dow": 0.037
+   },
+   "runtime_s": 31.4
+  },
+  "h1_wide_q5": {
+   "variant": "h1_wide_q5",
+   "spec": {
+    "bar_minutes": 60,
+    "window": 24,
+    "max_hold": 6,
+    "min_bars_left": 1,
+    "vol_lookback": 480,
+    "min_data_in_leaf": 1000,
+    "train_stride": 1,
+    "q_window": 500,
+    "sl": [
+     2.0,
+     3.0
+    ],
+    "tp": [
+     2.0,
+     3.0,
+     4.0
+    ],
+    "threshold_mode": "quantile",
+    "threshold": 0.0
+   },
+   "n_trades": 1426,
+   "avg_r": 0.0722,
+   "t": 3.1,
+   "sharpe": 0.9,
+   "avg_r_h1": 0.0211,
+   "avg_r_h2": 0.1295,
+   "total_r": 102.9,
+   "max_dd_r": 25.3,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": true,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": true,
+   "top10_pred": 0.1237,
+   "top10_realized": 0.05,
+   "trades_per_year": {
+    "2016": 142,
+    "2017": 144,
+    "2018": 126,
+    "2019": 133,
+    "2020": 145,
+    "2021": 143,
+    "2022": 126,
+    "2023": 123,
+    "2024": 124,
+    "2025": 118,
+    "2026": 102
+   },
+   "importance": {
+    "vol_regime": 0.12,
+    "mod": 0.077,
+    "day_move": 0.059,
+    "jst_min": 0.058,
+    "mom_1d": 0.037,
+    "dow": 0.036
+   },
+   "runtime_s": 89.4
+  },
+  "h1_ctx2": {
+   "variant": "h1_ctx2",
+   "spec": {
+    "bar_minutes": 60,
+    "window": 24,
+    "max_hold": 6,
+    "min_bars_left": 1,
+    "vol_lookback": 480,
+    "min_data_in_leaf": 1000,
+    "train_stride": 1,
+    "q_window": 500,
+    "features": "ctx2"
+   },
+   "n_trades": 4499,
+   "avg_r": 0.0746,
+   "t": 3.83,
+   "sharpe": 1.11,
+   "avg_r_h1": 0.0493,
+   "avg_r_h2": 0.1135,
+   "total_r": 335.8,
+   "max_dd_r": 37.1,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": true,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": true,
+   "top10_pred": 0.1782,
+   "top10_realized": 0.0906,
+   "trades_per_year": {
+    "2016": 688,
+    "2017": 577,
+    "2018": 453,
+    "2019": 513,
+    "2020": 349,
+    "2021": 323,
+    "2022": 529,
+    "2023": 349,
+    "2024": 293,
+    "2025": 217,
+    "2026": 208
+   },
+   "importance": {
+    "trend_d200": 0.158,
+    "vol_regime": 0.126,
+    "mom_1d": 0.117,
+    "vol_short": 0.095,
+    "mod": 0.084,
+    "day_range_pos": 0.079
+   },
+   "runtime_s": 26.6
+  },
+  "wide_q5": {
+   "variant": "wide_q5",
+   "spec": {
+    "sl": [
+     2.0,
+     3.0
+    ],
+    "tp": [
+     2.0,
+     3.0,
+     4.0
+    ],
+    "threshold_mode": "quantile",
+    "threshold": 0.0
+   },
+   "n_trades": 3244,
+   "avg_r": 0.027,
+   "t": 1.26,
+   "sharpe": 0.38,
+   "avg_r_h1": 0.0323,
+   "avg_r_h2": 0.0213,
+   "total_r": 87.6,
+   "max_dd_r": 39.3,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": false,
+    "sharpe>=0.5": false,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": false,
+   "top10_pred": 0.1316,
+   "top10_realized": 0.0323,
+   "trades_per_year": {
+    "2016": 312,
+    "2017": 311,
+    "2018": 274,
+    "2019": 326,
+    "2020": 309,
+    "2021": 324,
+    "2022": 299,
+    "2023": 329,
+    "2024": 267,
+    "2025": 264,
+    "2026": 229
+   },
+   "importance": {
+    "mom_1d": 0.141,
+    "mod": 0.108,
+    "vol_regime": 0.079,
+    "day_move": 0.077,
+    "jst_min": 0.06,
+    "dow": 0.038
+   },
+   "runtime_s": 228.4
+  },
+  "h1_ctx2_s": {
+   "variant": "h1_ctx2_s",
+   "spec": {
+    "bar_minutes": 60,
+    "window": 24,
+    "max_hold": 6,
+    "min_bars_left": 1,
+    "vol_lookback": 480,
+    "min_data_in_leaf": 1000,
+    "train_stride": 1,
+    "q_window": 500,
+    "features": "ctx2",
+    "jst_session": [
+     "09:00",
+     "03:00"
+    ]
+   },
+   "n_trades": 4952,
+   "avg_r": 0.0779,
+   "t": 4.21,
+   "sharpe": 1.26,
+   "avg_r_h1": 0.0572,
+   "avg_r_h2": 0.1109,
+   "total_r": 385.8,
+   "max_dd_r": 30.9,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": true,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": true,
+   "top10_pred": 0.2015,
+   "top10_realized": 0.0863,
+   "trades_per_year": {
+    "2016": 684,
+    "2017": 658,
+    "2018": 552,
+    "2019": 590,
+    "2020": 374,
+    "2021": 387,
+    "2022": 584,
+    "2023": 362,
+    "2024": 315,
+    "2025": 228,
+    "2026": 218
+   },
+   "importance": {
+    "trend_d200": 0.156,
+    "vol_regime": 0.138,
+    "mom_1d": 0.117,
+    "vol_short": 0.106,
+    "day_range_pos": 0.101,
+    "day_move": 0.071
+   },
+   "runtime_s": 25.2
+  },
+  "h1_ctx2_s_sp5": {
+   "variant": "h1_ctx2_s_sp5",
+   "spec": {
+    "bar_minutes": 60,
+    "window": 24,
+    "max_hold": 6,
+    "min_bars_left": 1,
+    "vol_lookback": 480,
+    "min_data_in_leaf": 1000,
+    "train_stride": 1,
+    "q_window": 500,
+    "features": "ctx2",
+    "jst_session": [
+     "09:00",
+     "03:00"
+    ],
+    "spread_pips": 0.5
+   },
+   "n_trades": 3885,
+   "avg_r": 0.0579,
+   "t": 2.77,
+   "sharpe": 0.84,
+   "avg_r_h1": 0.0189,
+   "avg_r_h2": 0.1243,
+   "total_r": 224.8,
+   "max_dd_r": 78.1,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": true,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": true,
+   "top10_pred": 0.1826,
+   "top10_realized": 0.0739,
+   "trades_per_year": {
+    "2016": 601,
+    "2017": 549,
+    "2018": 448,
+    "2019": 457,
+    "2020": 261,
+    "2021": 303,
+    "2022": 487,
+    "2023": 272,
+    "2024": 218,
+    "2025": 148,
+    "2026": 141
+   },
+   "importance": {
+    "trend_d200": 0.158,
+    "vol_regime": 0.14,
+    "mom_1d": 0.116,
+    "vol_short": 0.104,
+    "day_range_pos": 0.1,
+    "day_move": 0.071
+   },
+   "runtime_s": 24.4
+  },
+  "h1_s": {
+   "variant": "h1_s",
+   "spec": {
+    "bar_minutes": 60,
+    "window": 24,
+    "max_hold": 6,
+    "min_bars_left": 1,
+    "vol_lookback": 480,
+    "min_data_in_leaf": 1000,
+    "train_stride": 1,
+    "q_window": 500,
+    "jst_session": [
+     "09:00",
+     "03:00"
+    ]
+   },
+   "n_trades": 4654,
+   "avg_r": 0.0226,
+   "t": 1.21,
+   "sharpe": 0.36,
+   "avg_r_h1": 0.0027,
+   "avg_r_h2": 0.0599,
+   "total_r": 105.1,
+   "max_dd_r": 84.7,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": false,
+    "sharpe>=0.5": false,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": false,
+   "top10_pred": 0.1966,
+   "top10_realized": 0.0461,
+   "trades_per_year": {
+    "2016": 703,
+    "2017": 641,
+    "2018": 561,
+    "2019": 576,
+    "2020": 405,
+    "2021": 309,
+    "2022": 354,
+    "2023": 311,
+    "2024": 316,
+    "2025": 223,
+    "2026": 255
+   },
+   "importance": {
+    "vol_regime": 0.098,
+    "day_move": 0.055,
+    "mom_1d": 0.046,
+    "mod": 0.038,
+    "jst_min": 0.037,
+    "dow": 0.028
+   },
+   "runtime_s": 77.6
+  },
+  "h1_wide_s": {
+   "variant": "h1_wide_s",
+   "spec": {
+    "bar_minutes": 60,
+    "window": 24,
+    "max_hold": 6,
+    "min_bars_left": 1,
+    "vol_lookback": 480,
+    "min_data_in_leaf": 1000,
+    "train_stride": 1,
+    "q_window": 500,
+    "sl": [
+     2.0,
+     3.0
+    ],
+    "tp": [
+     2.0,
+     3.0,
+     4.0
+    ],
+    "jst_session": [
+     "09:00",
+     "03:00"
+    ]
+   },
+   "n_trades": 1890,
+   "avg_r": 0.0574,
+   "t": 2.95,
+   "sharpe": 0.85,
+   "avg_r_h1": 0.0231,
+   "avg_r_h2": 0.1179,
+   "total_r": 108.4,
+   "max_dd_r": 21.0,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": true,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": true,
+   "top10_pred": 0.1318,
+   "top10_realized": 0.0609,
+   "trades_per_year": {
+    "2016": 355,
+    "2017": 295,
+    "2018": 218,
+    "2019": 169,
+    "2020": 116,
+    "2021": 121,
+    "2022": 118,
+    "2023": 143,
+    "2024": 132,
+    "2025": 104,
+    "2026": 119
+   },
+   "importance": {
+    "vol_regime": 0.122,
+    "day_move": 0.055,
+    "jst_min": 0.048,
+    "mom_1d": 0.043,
+    "mod": 0.041,
+    "dow": 0.03
+   },
+   "runtime_s": 78.1
+  },
+  "h1_ctx2_s_seed1": {
+   "variant": "h1_ctx2_s_seed1",
+   "spec": {
+    "bar_minutes": 60,
+    "window": 24,
+    "max_hold": 6,
+    "min_bars_left": 1,
+    "vol_lookback": 480,
+    "min_data_in_leaf": 1000,
+    "train_stride": 1,
+    "q_window": 500,
+    "features": "ctx2",
+    "jst_session": [
+     "09:00",
+     "03:00"
+    ],
+    "seed": 1
+   },
+   "n_trades": 4920,
+   "avg_r": 0.0724,
+   "t": 3.91,
+   "sharpe": 1.15,
+   "avg_r_h1": 0.053,
+   "avg_r_h2": 0.1038,
+   "total_r": 356.3,
+   "max_dd_r": 35.8,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": true,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": true,
+   "top10_pred": 0.2003,
+   "top10_realized": 0.0938,
+   "trades_per_year": {
+    "2016": 681,
+    "2017": 653,
+    "2018": 542,
+    "2019": 588,
+    "2020": 390,
+    "2021": 394,
+    "2022": 557,
+    "2023": 375,
+    "2024": 320,
+    "2025": 224,
+    "2026": 196
+   },
+   "importance": {
+    "trend_d200": 0.156,
+    "vol_regime": 0.146,
+    "mom_1d": 0.118,
+    "day_range_pos": 0.098,
+    "vol_short": 0.098,
+    "day_move": 0.069
+   },
+   "runtime_s": 23.8
+  },
+  "h1_ctx2_s_seed2": {
+   "variant": "h1_ctx2_s_seed2",
+   "spec": {
+    "bar_minutes": 60,
+    "window": 24,
+    "max_hold": 6,
+    "min_bars_left": 1,
+    "vol_lookback": 480,
+    "min_data_in_leaf": 1000,
+    "train_stride": 1,
+    "q_window": 500,
+    "features": "ctx2",
+    "jst_session": [
+     "09:00",
+     "03:00"
+    ],
+    "seed": 2
+   },
+   "n_trades": 4846,
+   "avg_r": 0.0712,
+   "t": 3.8,
+   "sharpe": 1.13,
+   "avg_r_h1": 0.0513,
+   "avg_r_h2": 0.1033,
+   "total_r": 344.8,
+   "max_dd_r": 38.6,
+   "null_beat": 1.0,
+   "criteria": {
+    "t>=2": true,
+    "sharpe>=0.5": true,
+    "halves>0": true,
+    "null>=95%": true,
+    "trades>=300": true
+   },
+   "pass": true,
+   "top10_pred": 0.1991,
+   "top10_realized": 0.0773,
+   "trades_per_year": {
+    "2016": 658,
+    "2017": 646,
+    "2018": 538,
+    "2019": 584,
+    "2020": 375,
+    "2021": 399,
+    "2022": 572,
+    "2023": 355,
+    "2024": 305,
+    "2025": 223,
+    "2026": 191
+   },
+   "importance": {
+    "trend_d200": 0.155,
+    "vol_regime": 0.149,
+    "mom_1d": 0.113,
+    "vol_short": 0.104,
+    "day_range_pos": 0.095,
+    "day_move": 0.074
+   },
+   "runtime_s": 23.9
+  }
+ }
+}

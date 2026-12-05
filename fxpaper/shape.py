@@ -51,6 +51,17 @@ class Spec:
     train_stride: int = 2  # every 2nd decision bar (neighbours share most of their label path)
     r_clip: tuple = (-2.0, 4.0)  # training target only
     threads: int = 4
+    # ---- fx_shape_v2 development options (the defaults are fx_shape_v1)
+    features: str = "v1"  # v1 = shape + CONTEXT; ctx = CONTEXT + EXTRA; v1x = shape + CONTEXT + EXTRA; ctx2 = ctx without calendar days
+    threshold_mode: str = "abs"  # abs: best > threshold; quantile: best > max(threshold, causal rolling quantile)
+    threshold_q: float = 0.95  # quantile mode: trade the top 5% of recent best predictions
+    q_window: int = 2000  # quantile mode: past decisions in the rolling quantile
+    jst_session: tuple | None = None  # e.g. ("09:00", "03:00"): hold positions only in these JST hours
+    seed: int = 0  # LightGBM bagging seed
+
+    @property
+    def bars_per_day(self) -> int:
+        return 1440 // self.bar_minutes
 
     @property
     def actions(self) -> list[B.Action]:
@@ -61,11 +72,46 @@ class Spec:
 
 
 CONTEXT = ["mod", "jst_min", "dow", "vol_regime", "day_move", "mom_1d"]
+EXTRA = ["ret_1h", "ret_4h", "vs_prev_close", "trend_d200", "day_range_pos", "vol_short", "gotobi", "dom"]
+CALENDAR = ["gotobi", "dom"]  # day-of-month effects: USD/JPY-specific or easy to overfit
 
 
 def feature_names(spec: Spec) -> list[str]:
     shape = [f"{p}{k}" for k in range(spec.window) for p in ("c", "h", "l") if not (p == "c" and k == 0)]
-    return shape + CONTEXT
+    ctx2 = CONTEXT + [x for x in EXTRA if x not in CALENDAR]
+    return {"v1": shape + CONTEXT, "ctx": CONTEXT + EXTRA, "v1x": shape + CONTEXT + EXTRA, "ctx2": ctx2}[spec.features]
+
+
+def _extra(bars: pd.DataFrame, clk: pd.DataFrame, atr_raw: np.ndarray, atr_eff: np.ndarray, spec: Spec, lag) -> dict:
+    """EXTRA context, all known at the close of the bar."""
+    from datetime import date
+
+    from .replicate import gotobi_dates
+
+    c, h, lo = (bars[k].to_numpy(dtype=float) for k in ("close", "high", "low"))
+    day = clk["day"].to_numpy()
+    bpd = spec.bars_per_day
+    s = pd.Series(c)
+    day_close = s.groupby(day).last()  # index: trading days, sorted
+    prev_close = pd.Series(day).map(day_close.shift(1)).to_numpy(dtype=float)
+    sma200 = pd.Series(day).map(day_close.rolling(200, min_periods=200).mean().shift(1)).to_numpy(dtype=float)
+    hi_sofar = pd.Series(h).groupby(day).cummax().to_numpy()
+    lo_sofar = pd.Series(lo).groupby(day).cummin().to_numpy()
+    rng = hi_sofar - lo_sofar
+    jst = bars.index.tz_convert("Asia/Tokyo")
+    jd = jst.date
+    gd = set(gotobi_dates(date(jd[0].year, jd[0].month, 1), date(jd[-1].year, jd[-1].month, 28)))
+    short = pd.Series(atr_raw).rolling(bpd, min_periods=bpd).mean().to_numpy()
+    return {
+        "ret_1h": (c - lag(c, max(bpd // 24, 1))) / atr_eff,
+        "ret_4h": (c - lag(c, max(bpd // 6, 1))) / atr_eff,
+        "vs_prev_close": (c - prev_close) / atr_eff,
+        "trend_d200": (c / sma200 - 1.0) * 100.0,
+        "day_range_pos": np.where(rng > 0, (c - lo_sofar) / np.where(rng > 0, rng, 1.0), 0.5),
+        "vol_short": atr_raw / short,
+        "gotobi": np.fromiter((d in gd for d in jd), dtype=float, count=len(jd)),
+        "dom": jst.day.to_numpy(dtype=float),
+    }
 
 
 # ---------------------------------------------------------------- features
@@ -85,6 +131,7 @@ def features(bars: pd.DataFrame, clk: pd.DataFrame, atr_raw: np.ndarray, atr_eff
     n, W = len(c), spec.window
     names = feature_names(spec)
     X = np.full((n, len(names)), np.nan, dtype=np.float32)
+    shape_on = spec.features in ("v1", "v1x")
 
     def lag(a, k):
         out = np.full(n, np.nan)
@@ -93,7 +140,7 @@ def features(bars: pd.DataFrame, clk: pd.DataFrame, atr_raw: np.ndarray, atr_eff
 
     col = 0
     with np.errstate(invalid="ignore", divide="ignore"):
-        for k in range(W):
+        for k in range(W if shape_on else 0):
             for p, a in (("c", c), ("h", h), ("l", lo)):
                 if p == "c" and k == 0:
                     continue
@@ -107,9 +154,11 @@ def features(bars: pd.DataFrame, clk: pd.DataFrame, atr_raw: np.ndarray, atr_eff
             "dow": clk["dow"].to_numpy(dtype=float),
             "vol_regime": atr_raw / mean_atr,
             "day_move": (c - day_open) / atr_eff,
-            "mom_1d": (c - lag(c, 96)) / atr_eff,
+            "mom_1d": (c - lag(c, spec.bars_per_day)) / atr_eff,
         }
-    for name in CONTEXT:
+        if spec.features in ("ctx", "v1x", "ctx2"):
+            ctx |= _extra(bars, clk, atr_raw, atr_eff, spec, lag)
+    for name in names[col:]:
         X[:, col] = ctx[name]
         col += 1
     assert col == len(names)
@@ -120,7 +169,7 @@ def features(bars: pd.DataFrame, clk: pd.DataFrame, atr_raw: np.ndarray, atr_eff
 def prepare(bars: pd.DataFrame, spec: Spec) -> dict:
     """Everything the walk-forward needs, for one series of bars (BID, UTC bar starts)."""
     bars = bars.sort_index()
-    clk = B.clock(bars.index, spec.bar_minutes, spec.flat)
+    clk = B.clock(bars.index, spec.bar_minutes, spec.flat, jst_session=spec.jst_session)
     atr_raw = atr_ind(bars, spec.atr_period).to_numpy()
     atr_eff = np.maximum(np.nan_to_num(atr_raw, nan=0.0), spec.min_atr_pips * spec.pip)
     X, ready = features(bars, clk, atr_raw, atr_eff, spec)
@@ -138,7 +187,7 @@ def prepare(bars: pd.DataFrame, spec: Spec) -> dict:
 def lgb_params(spec: Spec) -> dict:
     return dict(objective="regression", learning_rate=spec.learning_rate, num_leaves=spec.num_leaves,
                 min_data_in_leaf=spec.min_data_in_leaf, bagging_fraction=0.8, bagging_freq=1, feature_fraction=0.8,
-                lambda_l2=1.0, max_bin=63, seed=0, num_threads=spec.threads, deterministic=True,
+                lambda_l2=1.0, max_bin=63, seed=spec.seed, num_threads=spec.threads, deterministic=True,
                 force_row_wise=True, verbose=-1)
 
 
@@ -203,6 +252,21 @@ def choose(pred: np.ndarray, threshold: float) -> np.ndarray:
     best = np.nanargmax(np.where(np.isnan(pred), -np.inf, pred), axis=1)
     top = pred[np.arange(len(pred)), best]
     return np.where(top > threshold, best, -1)
+
+
+def choose_spec(pred: np.ndarray, spec: Spec) -> np.ndarray:
+    """The policy of `spec` over decision rows in time order.
+
+    quantile mode: trade when the best prediction is above `threshold` AND above the
+    `threshold_q` quantile of the best predictions of the previous `q_window`
+    decisions (all out of sample and earlier, so the bar adapts to the scale of the
+    current model without looking ahead). The first `q_window` rows never trade."""
+    if spec.threshold_mode == "abs":
+        return choose(pred, spec.threshold)
+    best = np.nanargmax(np.where(np.isnan(pred), -np.inf, pred), axis=1)
+    top = pred[np.arange(len(pred)), best]
+    bar = pd.Series(top).shift(1).rolling(spec.q_window, min_periods=spec.q_window).quantile(spec.threshold_q).to_numpy()
+    return np.where((top > spec.threshold) & (top > bar), best, -1)
 
 
 def simulate(d: dict, rows: np.ndarray, choice: np.ndarray) -> dict:

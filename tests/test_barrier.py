@@ -126,3 +126,19 @@ def test_resample_minutes():
     assert list(out.index) == list(pd.DatetimeIndex(["2024-03-05 10:00", "2024-03-05 10:15"], tz="UTC"))
     first = m1[m1.index < "2024-03-05 10:15"]
     assert out.iloc[0].tolist() == [first["open"].iloc[0], first["high"].max(), first["low"].min(), first["close"].iloc[-1], len(first)]
+
+
+def test_jst_session_keeps_positions_between_09_and_03_jst():
+    df = synth("2024-03-04", "2024-03-30", seed=2, minutes=60)
+    clk = B.clock(df.index, 60, jst_session=("09:00", "03:00"))
+    x = atr(df, 14).to_numpy()
+    idx, t = B.decision_points(clk, ~np.isnan(x), 6, 1, 60)
+    jst = df.index.tz_convert("Asia/Tokyo")
+    start = (jst.hour * 60 + jst.minute).to_numpy()
+    held = np.concatenate([np.arange(i + 1, tt + 1) for i, tt in zip(idx, t)])
+    in_session = (start[held] >= 9 * 60) | (start[held] + 60 <= 3 * 60)
+    assert len(idx) > 100 and in_session.all()
+    assert (clk["day"].to_numpy()[idx + 1] == clk["day"].to_numpy()[t]).all()
+    last = df.index[np.unique(t)].tz_convert("Asia/Tokyo")
+    assert set(last.hour) <= set(range(9, 24)) | {0, 1, 2}  # the last held bar starts by 02:00 JST
+    assert (B.clock(df.index, 60)["before_flat"] >= clk["before_flat"]).all()  # the session only removes hours

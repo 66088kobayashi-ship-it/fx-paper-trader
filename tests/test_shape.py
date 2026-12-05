@@ -130,3 +130,41 @@ def test_offline_research_run(tmp_path):
     assert res["period"]["main_start"] == "2022-07-01" and res["equity_r"]
     assert {f["year"] for f in res["reference"]["folds"]} == {2022, 2023}
     assert len(res["reference"]["unconditional"]) == 12
+
+
+# ---------------------------------------------------------------- fx_shape_v2 development options
+
+
+def test_v1_defaults_are_unchanged():
+    spec = S.Spec()
+    assert spec.features == "v1" and spec.threshold_mode == "abs" and spec.bars_per_day == 96
+    names = S.feature_names(spec)
+    assert len(names) == 101 and names[-6:] == S.CONTEXT
+
+
+@pytest.mark.parametrize("features", ["ctx", "v1x"])
+def test_extra_features_do_not_see_the_future(features):
+    spec = replace(FAST, features=features)
+    df = synth("2023-01-01", "2024-02-20", seed=4)
+    X, ready = _features(df, spec)
+    k = len(df) - 1500
+    fut = df.copy()
+    fut.iloc[k + 1:] = fut.iloc[k + 1:] * 1.01 + 0.3
+    X2, ready2 = _features(fut, spec)
+    np.testing.assert_array_equal(X[: k + 1], X2[: k + 1])
+    assert ready[k] and X.shape[1] == len(S.feature_names(spec))
+    names = S.feature_names(spec)
+    assert set(np.unique(X[ready, names.index("gotobi")])) == {0.0, 1.0}
+
+
+def test_quantile_threshold_uses_only_earlier_predictions():
+    rng = np.random.default_rng(0)
+    pred = rng.normal(0, 0.05, (5000, 4))
+    spec = replace(FAST, threshold_mode="quantile", threshold=0.0, threshold_q=0.9, q_window=500)
+    ch = S.choose_spec(pred, spec)
+    assert (ch[:500] == -1).all()
+    rate = (ch[500:] >= 0).mean()
+    assert 0.07 < rate < 0.13  # about the top 10%
+    later = pred.copy()
+    later[3000:] += 1.0  # changing later predictions must not change earlier choices
+    np.testing.assert_array_equal(S.choose_spec(later, spec)[:3000], ch[:3000])
