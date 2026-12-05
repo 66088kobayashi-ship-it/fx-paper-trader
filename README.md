@@ -109,6 +109,14 @@ GitHub Actions (毎時)
 - 実装は `fxpaper/roundnum.py`、結果は `site/research/round.json`
 - 結果：H1 は 4,960回で平均 −0.39pips（t −1.05）、比較用の水準との差 +0.06pips（t 0.18）。H2 は 2,604回で平均 −2.24pips（t −4.5）で、比較用の水準より 1.39pips 悪い（t −2.7）。キリ番での逆張りはむしろ不利で、抜けに乗っても利益は出なかった。キリ番の研究はここで終える
 
+### fx_monthend_v1（月末のロンドン16時フィックス×株価の差）
+
+`research_monthend.py`（`monthend` ワークフローを手動実行。`check` → `PREREGISTRATION.md` の fx_monthend_v1 を確定して commit → `run` を1回）。Melvin & Prins（2015）：海外株の為替ヘッジは月末のロンドン16時フィックスで調整されるので、その月に株が相対的に上がった国の通貨は、月末の15時〜16時に売られる。
+
+- USD/JPY・EUR/USD・GBP/USD・AUD/USD。外国の株価指数と S&P500 の月初来リターンの差が1%以上の月だけ、15時〜16時に売買
+- 判定は論文のデータ期間の後（2013〜2026年）。論文の期間（2004〜2012年）は実装の確認用
+- 実装は `fxpaper/monthend.py`、結果は `site/research/monthend.json`
+
 ### fx_shape_v2（開発中：USD/JPY で開発し、未見の3ペアで判定）
 
 v1 の不合格を受けて、USD/JPY（v1 で主期間まで見たデータ）を開発用にして改善案を比べる。
