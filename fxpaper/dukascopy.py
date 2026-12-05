@@ -267,3 +267,18 @@ class MinuteCache:
             raise FileNotFoundError(f"minute cache incomplete: {len(missing)} months missing ({missing[0]}..{missing[-1]})")
         out = pd.concat([self.load(y, m) for y, m in months(start, end)])
         return out[~out.index.duplicated(keep="last")].sort_index()
+
+
+class HourCache(MinuteCache):
+    """Hourly candles, one .npz per month: <root>/<SYMBOL>_<SIDE>_h1/<YYYY-MM>.npz
+    (same layout and fill() as MinuteCache; the datafeed has one hourly file per month).
+    factor: 1000 for JPY pairs, 100000 for 5-decimal pairs such as EURUSD."""
+
+    def __init__(self, root, symbol: str, side: str = "BID", factor: float = 1000.0):
+        super().__init__(root, symbol, side, factor)
+        self.dir = Path(root) / f"{self.symbol}_{self.side}_h1"
+
+    def fetch_month(self, session, year: int, month: int, pause: float = 0.3, on_day=None) -> pd.DataFrame:
+        raw = fetch_url(session, month_url(self.symbol, year, month, self.side))
+        time.sleep(pause)
+        return decode_hours(raw, year, month, self.factor)

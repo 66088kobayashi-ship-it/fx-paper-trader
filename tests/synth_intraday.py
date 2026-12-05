@@ -13,7 +13,7 @@ import pandas as pd
 
 
 def bars(start: str, end: str, seed: int = 0, signal: float = 0.0, hold: int = 6, minutes: int = 15,
-         base: float = 140.0, sigma: float = 0.04) -> pd.DataFrame:
+         base: float = 140.0, sigma: float = 0.04, decimals: int = 3) -> pd.DataFrame:
     idx = pd.date_range(start, end, freq=f"{minutes}min", tz="UTC", inclusive="left")
     wd, hr = idx.day_of_week, idx.hour
     closed = (wd == 5) | ((wd == 6) & (hr < 21)) | ((wd == 4) & (hr >= 21))
@@ -35,9 +35,9 @@ def bars(start: str, end: str, seed: int = 0, signal: float = 0.0, hold: int = 6
         if signal > 0 and (up >= 3 or dn >= 3):
             boost, sign, up, dn = hold, (1 if up >= 3 else -1), 0, 0
     close = base + np.cumsum(ret)
-    open_ = np.concatenate([[base], close[:-1]]) + rng.normal(0, 0.002, n)
+    open_ = np.concatenate([[base], close[:-1]]) + rng.normal(0, 0.05 * sigma, n)
     wick = np.abs(rng.normal(0, 0.35, (2, n))) * vol
     high = np.maximum(open_, close) + wick[0]
     low = np.minimum(open_, close) - wick[1]
     df = pd.DataFrame({"open": open_, "high": high, "low": low, "close": close, "volume": 1.0}, index=idx)
-    return df.round(3)
+    return df.round(decimals)
