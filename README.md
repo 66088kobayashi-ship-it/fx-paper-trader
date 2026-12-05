@@ -99,7 +99,7 @@ GitHub Actions (毎時)
 
 `research_fix.py`（`fix` ワークフロー）。Krohn・Mueller・Whelan（2024）のフィキシング前後のドルの反転を、日本の業者のスプレッドが狭い時間に合わせて4通り比べた。2012〜2019年はコスト込みでもはっきり残っていたが、2020年以降は最良でも +0.4bp/日（t 0.5）で、事前に決めた基準（t ≥ 1）に届かず、フォワード記録は始めていない → `site/research/fix_screen.json`
 
-### fx_round_v1（ドル円のキリ番）
+### fx_round_v1（ドル円のキリ番：2026-12-05 判定、両方不合格）
 
 `research_round.py`（`round` ワークフローを手動実行。`check` → `PREREGISTRATION.md` の fx_round_v1 を確定して commit → `run` を1回）。プロのやり方の調査で残った候補。USD/JPY の1分足（fx_shape_v1 のキャッシュ）で、2つのルールを論文・本のとおりに検証する。
 
@@ -107,6 +107,7 @@ GitHub Actions (毎時)
 - H2 手前の逆張り（Lien 2005「Fading the Double Zeros」）：15分足で移動平均から大きく離れて xx.00 に向かってきたら、5pips 越えたところで逆張り
 - キリ番からずらした「誰も見ていない水準」にも同じルールを当てはめ、キリ番の方が良いことを合格条件に含める
 - 実装は `fxpaper/roundnum.py`、結果は `site/research/round.json`
+- 結果：H1 は 4,960回で平均 −0.39pips（t −1.05）、比較用の水準との差 +0.06pips（t 0.18）。H2 は 2,604回で平均 −2.24pips（t −4.5）で、比較用の水準より 1.39pips 悪い（t −2.7）。キリ番での逆張りはむしろ不利で、抜けに乗っても利益は出なかった。キリ番の研究はここで終える
 
 ### fx_shape_v2（開発中：USD/JPY で開発し、未見の3ペアで判定）
 
