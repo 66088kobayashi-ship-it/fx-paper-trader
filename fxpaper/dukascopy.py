@@ -268,6 +268,18 @@ class MinuteCache:
         out = pd.concat([self.load(y, m) for y, m in months(start, end)])
         return out[~out.index.duplicated(keep="last")].sort_index()
 
+    def arrays(self, start: tuple[int, int], end: tuple[int, int]) -> dict[str, np.ndarray]:
+        """Like frame(), as the stored integers (t epoch seconds; o, h, l, c = price x factor)."""
+        missing = [f"{y:04d}-{m:02d}" for y, m in months(start, end) if not self.has(y, m)]
+        if missing:
+            raise FileNotFoundError(f"minute cache incomplete: {len(missing)} months missing ({missing[0]}..{missing[-1]})")
+        parts = [np.load(self.path(y, m)) for y, m in months(start, end)]
+        out = {k: np.concatenate([p[k] for p in parts]).astype(np.int64) for k in ("t", "o", "h", "l", "c")}
+        order = np.argsort(out["t"], kind="stable")
+        out = {k: v[order] for k, v in out.items()}
+        keep = np.r_[out["t"][1:] != out["t"][:-1], True]  # duplicates: keep the last
+        return {k: v[keep] for k, v in out.items()}
+
 
 class HourCache(MinuteCache):
     """Hourly candles, one .npz per month: <root>/<SYMBOL>_<SIDE>_h1/<YYYY-MM>.npz
