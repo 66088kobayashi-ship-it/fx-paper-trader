@@ -91,6 +91,14 @@ GitHub Actions (毎時)
 - 比較：同じ取引率・同じ行動の割合で、タイミングだけ無作為にした100回
 - オフライン：`python research_shape.py --bars-csv m15.csv --now 2026-12-04T00:00:00Z`（合成データは `scripts/make_synthetic_intraday.py`）
 
+### fx_shape_v2（開発中：USD/JPY で開発し、未見の3ペアで判定）
+
+v1 の不合格を受けて、USD/JPY（v1 で主期間まで見たデータ）を開発用にして改善案を比べる。
+
+- `shape` を mode=export で実行すると、USD/JPY の15分足が `dev-data` ブランチに置かれる
+- `python research_shape_dev.py --bars-csv usdjpy_m15.csv.gz [--variants v1,h1_ctx2_s]` → `site/research/shape_dev.json`
+- 選んだ方法（`h1_ctx2_s`：1時間足、文脈の特徴量12個、日本時間 9:00〜翌3:00 のみ）を `PREREGISTRATION.md` に下書き。判定は EUR/USD・GBP/USD・AUD/USD で1回だけ（実装はこれから）
+
 ### fx_replicate_v1（論文の予測ルールを論文の期間の後で検証）
 
 `research_replicate.py`（`replicate` ワークフローを手動実行。`check` → `PREREGISTRATION.md` の fx_replicate_v1 を確定して commit → `run` を1回）。ドルキャリー・FOMC 発表日のドル売り・通貨バリュー・ゴトー日の仲値の4つを、論文のルールを変えずに論文のデータ期間より後で検証し、Holm 法で補正して判定する。

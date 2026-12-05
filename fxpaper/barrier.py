@@ -64,10 +64,14 @@ def resample(m1: pd.DataFrame, minutes: int) -> pd.DataFrame:
 
 
 def clock(index: pd.DatetimeIndex, minutes: int, flat: str = "16:45", tz: str = "America/New_York",
-          day_start_hour: int = 17) -> pd.DataFrame:
+          day_start_hour: int = 17, jst_session: tuple[str, str] | None = None) -> pd.DataFrame:
     """Per bar: trading day, minute of the trading day, whether the bar ends by the
     flat time, the last bar of its day that does (flat_idx, -1 if none), whether
-    the next bar follows without a gap, and the JST minute of day (bar start)."""
+    the next bar follows without a gap, and the JST minute of day (bar start).
+
+    jst_session=("09:00", "03:00"): positions may only be held in bars that start at
+    or after 09:00 JST and end by 03:00 JST (the hours of a Japanese broker's narrow
+    fixed spreads). The session lies inside one New York trading day in summer and winter."""
     shift = 24 - day_start_hour
     loc = index.tz_convert(tz).tz_localize(None) + pd.Timedelta(hours=shift)
     day = loc.normalize()
@@ -75,6 +79,12 @@ def clock(index: pd.DatetimeIndex, minutes: int, flat: str = "16:45", tz: str = 
     fh, fm = (int(x) for x in flat.split(":"))
     flat_mod = ((fh + shift) % 24) * 60 + fm
     before = mod + minutes <= flat_mod
+    jst = index.tz_convert("Asia/Tokyo")
+    jst_min = (jst.hour * 60 + jst.minute).to_numpy()
+    if jst_session:
+        o_min, f_min = (int(x[:2]) * 60 + int(x[3:]) for x in jst_session)
+        since_open = (jst_min - o_min) % 1440
+        before = before & (since_open + minutes <= (f_min - o_min) % 1440)
     n = len(index)
     pos = np.arange(n)
     day_code = pd.factorize(day)[0]
@@ -83,9 +93,8 @@ def clock(index: pd.DatetimeIndex, minutes: int, flat: str = "16:45", tz: str = 
     step = np.diff(index.as_unit("s").asi8) if n > 1 else np.zeros(0, dtype=np.int64)
     contig = np.zeros(n, dtype=bool)
     contig[:-1] = step == minutes * 60
-    jst = index.tz_convert("Asia/Tokyo")
     return pd.DataFrame({"day": day.strftime("%Y-%m-%d"), "mod": mod, "before_flat": before, "flat_idx": flat_idx,
-                         "contig_next": contig, "jst_min": (jst.hour * 60 + jst.minute).to_numpy(),
+                         "contig_next": contig, "jst_min": jst_min,
                          "dow": day.day_of_week.to_numpy()})
 
 
