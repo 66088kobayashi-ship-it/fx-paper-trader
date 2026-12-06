@@ -24,13 +24,13 @@
   // ---------- state
   let D = null;
   let mode = "paper"; // FX v1 sub-view: paper | backtest
-  let tab = "etf";    // etf | fx | research
+  let tab = "home";   // home | etf | fx | research
   try {
     mode = localStorage.getItem("fxp.mode") || "paper";
-    tab = localStorage.getItem("fxp.tab") || "etf";
+    tab = localStorage.getItem("fxp.tab") || "home";
   } catch (_) {}
   if (!["paper", "backtest"].includes(mode)) mode = "paper";
-  if (!["etf", "fx", "research"].includes(tab)) tab = "etf";
+  if (!["home", "etf", "fx", "research"].includes(tab)) tab = "home";
   let range = null;
   let tradeLimit = 30;
   let priceLines = [];
@@ -99,6 +99,18 @@
     document.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
     document.querySelectorAll("#fx-mode button").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
     const chg = $("#chg");
+    if (tab === "home") {
+      $("#title").textContent = "まとめ";
+      $("#strat").textContent = "フォワード記録";
+      $("#px").textContent = "";
+      $("#px").className = "px";
+      chg.textContent = " ";
+      chg.className = "chg";
+      const ts = [EP, GT, EF].filter((x) => x && x.updated_at).map((x) => x.updated_at).sort();
+      $("#updated").textContent = ts.length ? `最終更新 ${jst(ts[ts.length - 1])}` : "読み込み中…";
+      $("#stale").hidden = true;
+      return;
+    }
     if (tab === "etf") {
       $("#title").textContent = "ETF v2";
       $("#strat").textContent = "60/40＋トレンド20%";
@@ -316,8 +328,10 @@
   }
 
   function render() {
-    const view = { etf: "etf", fx: "trade", research: "research" }[tab];
+    const view = { home: "home", etf: "etf", fx: "trade", research: "research" }[tab];
     document.querySelectorAll("[data-view]").forEach((el) => (el.hidden = el.dataset.view !== view));
+    document.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+    if (tab === "home") { renderHeader(); return renderHome(); }
     if (tab === "etf") { renderHeader(); return renderEtfPaper(); }
     if (tab === "research") { renderHeader(); return renderResearch(); }
     renderEvidence();
@@ -1024,6 +1038,125 @@
       : `${ymd(GT.start)}（金）から記録します。各営業日の10時47分・13時47分ごろに更新。${miss}`;
   }
 
+  // ---------- home tab: the three forward records, their review dates, monthly results
+  // The dates and criteria below are fixed in PREREGISTRATION.md (v2 forward,
+  // gotobi_short_v1, fx_econmom_fwd_v1). This tab only displays them.
+  const REVIEW = ["2027-12-31", "2028-12-31", "2029-12-31"];
+  const todayJst = () => new Date(Date.now() + 9 * 3.6e6).toISOString().slice(0, 10);
+  const daysTo = (s) => Math.round((Date.parse(s + "T00:00:00Z") - Date.parse(todayJst() + "T00:00:00Z")) / 864e5);
+  const left = (s) => { const n = daysTo(s); return n > 0 ? `あと${nf0.format(n)}日` : n === 0 ? "今日" : "判定日を過ぎました"; };
+  const dailyRets = (vals) => vals.slice(1).map((v, i) => v / vals[i] - 1);
+  function sharpeOf(r) {
+    if (r.length < 20) return null;
+    const m = r.reduce((t, x) => t + x, 0) / r.length;
+    const sd = Math.sqrt(r.reduce((t, x) => t + (x - m) ** 2, 0) / (r.length - 1));
+    return sd > 0 ? (m / sd) * Math.sqrt(252) : null;
+  }
+  // month (YYYY-MM) -> return over that month, from NAV levels [{time, v}] that start at `base`
+  function byMonth(rows, base = 1) {
+    const last = new Map();
+    for (const x of rows) last.set(x.time.slice(0, 7), x.v);
+    const out = new Map();
+    let prev = base;
+    for (const [m, v] of [...last.entries()].sort()) { out.set(m, v / prev - 1); prev = v; }
+    return out;
+  }
+
+  function renderHome() {
+    const T = todayJst();
+    const cellv = (label, value, c = "", sub = "") => `<div><span>${label}</span><b class="${c}">${value}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
+    const block = (title, go, cells) => `<div class="v"><div class="lab"><span>${title}</span><button class="go" data-go="${go}">詳しく</button></div><div class="m">${cells.join("")}</div></div>`;
+
+    // ETF v2 (60/40 80% + trend 20%)
+    const etfOn = !!(EP && EP.nav && EP.nav.length >= 2);
+    let etfNow = null;
+    if (etfOn) {
+      const S2 = EP.summary;
+      const shB = sharpeOf(dailyRets(EP.nav.map((x) => x.blend))), sh6 = sharpeOf(dailyRets(EP.nav.map((x) => x.sixty40)));
+      etfNow = { ret: S2.blend.ret, ret6: S2.sixty40.ret, diff: S2.blend.ret - S2.sixty40.ret, shd: shB != null && sh6 != null ? shB - sh6 : null, ddd: S2.blend.max_dd - S2.sixty40.max_dd, n: EP.days };
+    }
+    const etf = [
+      cellv("経過", etfOn ? `${EP.days}営業日` : "開始待ち", "", EP ? `${ymd(EP.start)}から` : "読み込めません"),
+      cellv("ブレンド", etfOn ? pct(etfNow.ret, true, 2) : "—", etfOn ? cls(etfNow.ret) : "", etfOn ? `60/40 ${pct(etfNow.ret6, true, 2)}` : ""),
+      cellv("60/40との差", etfOn ? pct(etfNow.diff, true, 2) : "—", etfOn ? cls(etfNow.diff) : "", etfOn && etfNow.shd != null ? `シャープ差 ${sh(etfNow.shd)}` : "シャープは20日から"),
+      cellv("次の評価", left(REVIEW[0]), "", ymd(REVIEW[0])),
+    ];
+
+    // gotobi_short_v1
+    const g = (GT && GT.gotobi) || { n: 0 };
+    const gt = [
+      cellv("回数", `${g.n}回`, "", GT ? `${ymd(GT.start)}から` : "読み込めません"),
+      cellv("1回あたり", sen(g.mean_pips), cls(g.mean_pips), g.n ? `累計 ${sen(g.total_pips)}` : "まだ記録なし"),
+      cellv("片側p", g.p_one_sided != null ? num(g.p_one_sided, 3) : "—", "", g.p_one_sided != null ? `t ${num(g.t, 2)}` : "3回から"),
+      cellv("次のゴトー日", GT && GT.next_gotobi ? md(GT.next_gotobi) : "—", "", GT && GT.next_gotobi ? left(GT.next_gotobi) : ""),
+    ];
+
+    // fx_econmom_fwd_v1
+    const s = (EF && EF.stats) || {};
+    const efOn = !!(EF && EF.last_date);
+    const efSh = s.n >= 20 && s.sharpe != null;
+    const ef = [
+      cellv("記録", efOn ? `${EF.equity.length}日` : "開始待ち", "", EF ? `${ymd(EF.start)}から` : "読み込めません"),
+      cellv("損益", efOn ? pct(EF.nav - 1, true, 2) : "—", efOn ? cls(EF.nav - 1) : "", efOn ? yen(EF.pnl_yen, true) : ""),
+      cellv("シャープ", efSh ? sh(s.sharpe) : "—", efSh ? cls(s.sharpe) : "", efSh ? `${s.n}日` : "20日から"),
+      cellv("次の入れ替え", EF && EF.next_decision ? md(EF.next_decision) : "—", EF && EF.pending ? "down" : "",
+        EF && EF.pending ? `⚠ ${ymd(EF.pending.month)}末の判定待ち` : EF && EF.next_decision ? left(EF.next_decision) : ""),
+    ];
+
+    $("#hm-sub").textContent = `今日 ${ymd(T)}`;
+    $("#hm-recs").innerHTML = [
+      block("ETF v2 <small>60/40＋トレンド20%</small>", "etf#ep-status", etf),
+      block("ゴトー日の売り <small>朝4時→10時</small>", "fx#gt-card", gt),
+      block("経済モメンタム <small>8通貨・月1回</small>", "fx#ef-card", ef),
+    ].join("");
+    $("#hm-note").innerHTML = "数週間〜数か月の成績は、ほとんど偶然で決まります。続けるか・やめるかは、下の判定日にだけ決めます。";
+
+    // review dates (pre-registered)
+    const now = (txt) => `いま ${txt}`;
+    const gNow = g.n ? now(`平均 ${sen(g.mean_pips)}（${g.n}回）`) : now("記録なし");
+    const gNowP = g.p_one_sided != null ? now(`平均 ${sen(g.mean_pips)}・p ${num(g.p_one_sided, 3)}（${g.n}回）`) : gNow;
+    const eNow = efSh ? now(`シャープ ${sh(s.sharpe)}（${s.n}日）`) : now(`—（${s.n || 0}日・20日から）`);
+    const tNow = etfOn ? now(`シャープの差 ${etfNow.shd != null ? sh(etfNow.shd) : "—"}・最大DDの差 ${pct(etfNow.ddd, true, 1)}（${etfNow.n}営業日）`) : now("記録なし");
+    const items = [
+      { d: REVIEW[0], tag: "1年", rows: [["3つとも", "途中経過を見るだけ。判断はしない", ""]] },
+      { d: REVIEW[1], tag: "2年", rows: [
+        ["ETF v2", "シャープが60/40より0.2以上低い、または最大DDが60/40より深い → 採用しない", tNow],
+        ["ゴトー日の売り", "1回あたりの平均（コスト控除後）が0銭以下 → 中止", gNow],
+        ["経済モメンタム", "シャープ（コスト控除後）が −0.5 未満 → 中止", eNow],
+      ] },
+      { d: REVIEW[2], tag: "3年", rows: [
+        ["ゴトー日の売り", "平均が0銭より上、かつ片側 p ≤ 0.05 → 合格", gNowP],
+        ["経済モメンタム", "シャープが0より上 → 続ける（0以下なら中止）", eNow],
+      ] },
+    ];
+    $("#hm-dates").innerHTML = items.map((x) => {
+      const n = daysTo(x.d);
+      const st = n <= 0 ? "due" : n <= 60 ? "soon" : "";
+      return `<div class="d ${st}"><div class="dh"><b>${ymd(x.d)}</b><span class="${st}">${x.tag}・${left(x.d)}</span></div><ul>` +
+        x.rows.map(([who, rule, nw]) => `<li><span class="who">${who}</span><span class="rule">${rule}</span>${nw ? `<span class="now">${nw}</span>` : ""}</li>`).join("") +
+        `</ul></div>`;
+    }).join("");
+    $("#hm-dnote").innerHTML = `「いま」は参考の値です。判定はその日の値だけで行い、途中でルールや基準は変えません。基準の全文は <a href="${preregUrl()}" target="_blank" rel="noopener">PREREGISTRATION.md</a>。`;
+
+    // monthly results
+    const etfM = etfOn ? [byMonth(EP.nav.map((x) => ({ time: x.time, v: x.blend }))), byMonth(EP.nav.map((x) => ({ time: x.time, v: x.sixty40 })))] : [new Map(), new Map()];
+    const efM = efOn ? byMonth(EF.equity.map((x) => ({ time: x.time, v: x.value }))) : new Map();
+    const gtM = new Map();
+    for (const x of (GT && GT.trades) || []) {
+      const m = x.day.slice(0, 7), o = gtM.get(m) || { n: 0, s: 0 };
+      o.n += 1; o.s += x.pips;
+      gtM.set(m, o);
+    }
+    const months = [...new Set([...etfM[0].keys(), ...efM.keys(), ...gtM.keys()])].sort().reverse();
+    const pc = (r) => (r == null ? "<td>—</td>" : `<td class="${cls(r)}">${pct(r, true, 2)}</td>`);
+    const gc = (o) => (o ? `<td class="${cls(o.s)}">${sen(o.s)}<small> ${o.n}回</small></td>` : "<td>—</td>");
+    const head = "<tr><th>月</th><th>ETF v2</th><th>60/40</th><th>ゴトー日<br>の売り</th><th>経済<br>モメンタム</th></tr>";
+    const rows = months.map((m) => `<tr><td>${m.replace("-", "/")}${m === T.slice(0, 7) ? "<small> 途中</small>" : ""}</td>${pc(etfM[0].get(m))}${pc(etfM[1].get(m))}${gc(gtM.get(m))}${pc(efM.get(m))}</tr>`);
+    const total = `<tr class="tot"><td>開始から</td>${pc(etfOn ? etfNow.ret : null)}${pc(etfOn ? etfNow.ret6 : null)}${gc(g.n ? { n: g.n, s: g.total_pips } : null)}${pc(efOn ? EF.nav - 1 : null)}</tr>`;
+    $("#hm-months").innerHTML = head + (rows.length ? rows.join("") + total : `<tr><td colspan="5">まだ記録がありません</td></tr>`);
+    $("#hm-mnote").innerHTML = "ETF は米ドル建ての基準価額、経済モメンタムは円建て（元本100万円）の変化率、ゴトー日は1回ごとの損益の合計（1銭 = 1万通貨あたり100円）。月の途中の値は前月末からの変化です。";
+  }
+
   let cyChart = null, cySeries = null, cyBench = null;
   function renderCarry() {
     const Cy = R.carry;
@@ -1148,13 +1281,21 @@
   }
 
   // ---------- events
-  document.querySelectorAll(".seg button").forEach((b) =>
-    b.addEventListener("click", () => {
-      tab = b.dataset.tab;
-      try { localStorage.setItem("fxp.tab", tab); } catch (_) {}
-      window.scrollTo(0, 0);
-      render();
-    }));
+  function goTab(t, anchor = null) {
+    tab = t;
+    try { localStorage.setItem("fxp.tab", tab); } catch (_) {}
+    window.scrollTo(0, 0);
+    render();
+    const el = anchor && document.getElementById(anchor);
+    if (el) el.scrollIntoView({ block: "start" });
+  }
+  document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => goTab(b.dataset.tab)));
+  $("#hm-recs").addEventListener("click", (e) => {
+    const b = e.target.closest(".go");
+    if (!b) return;
+    const [t, id] = b.dataset.go.split("#");
+    goTab(t, id);
+  });
   document.querySelectorAll("#fx-mode button").forEach((b) =>
     b.addEventListener("click", () => {
       mode = b.dataset.mode;

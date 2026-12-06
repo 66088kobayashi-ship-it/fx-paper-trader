@@ -17,6 +17,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = [("update.yml", "FX 毎時更新", 3), ("etf-paper.yml", "ETF 日次記録", 80), ("research.yml", "週次の検証", 24 * 8),
              ("gotobi-paper.yml", "ゴトー日の記録", 80), ("econmom-paper.yml", "経済モメンタムの記録", 80)]
+# cron-job.org dispatches tick.yml every 30 minutes with a fine-grained token that
+# expires after at most a year. GitHub's own hourly schedule keeps tick going (late)
+# without it, so the run checks above would not notice; this one does.
+TICK_DISPATCH_MAX_H = 6
 ETF_START = "2026-12-02"
 GOTOBI_START = "2026-12-04"
 ECONMOM_START = "2026-12-03"
@@ -53,6 +57,15 @@ def run_checks(now: datetime, repo: str, token: str | None, api=http_json, probe
                 hard.append(f"{label}（{wf}）の最後の成功が {age:.0f} 時間前（許容 {max_h} 時間）")
         except Exception as e:
             soft.append(f"{label}: GitHub API で実行履歴を取得できず {e!r}"[:160])
+    # 1b) the external cron still reaches GitHub (any dispatched tick run counts, whatever its outcome)
+    try:
+        runs = api(f"https://api.github.com/repos/{repo}/actions/workflows/tick.yml/runs?event=workflow_dispatch&per_page=1", token)["workflow_runs"]
+        age = (now - parse(runs[0]["created_at"])).total_seconds() / 3600 if runs else float("inf")
+        if age > TICK_DISPATCH_MAX_H:
+            hard.append(f"外部の cron（cron-job.org）からの tick の起動が {age:.0f} 時間ない（許容 {TICK_DISPATCH_MAX_H} 時間）。"
+                        "cron-job.org の実行履歴を確認し、401 ならトークンを作り直して Authorization ヘッダーを差し替える")
+    except Exception as e:
+        soft.append(f"tick の起動履歴を取得できず {e!r}"[:160])
     # 2) paper records are moving
     today = now.date()
     fx = json.loads((root / "state" / "paper_state.json").read_text()) if (root / "state" / "paper_state.json").exists() else None
