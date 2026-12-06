@@ -1,0 +1,82 @@
+name: search
+
+# fx_search_v1 (PREREGISTRATION.md): brute-force search over 4,608 simple hourly rules.
+#   1. fetch   hourly candles of the untouched pairs (coverage only, no returns)
+#   2. commit the final pre-registration
+#   3. search  search period -> site/research/search.json (the 10 chosen rules)
+#   4. judge   once: the 10 rules on the untouched pairs -> site/research/search_judge.json
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "fetch / search / judge"
+        type: choice
+        options: [fetch, search, judge]
+        default: fetch
+
+concurrency:
+  group: fx-shape
+  cancel-in-progress: false
+
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      actions: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # research_search.py records the pre-registration commit
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements-research.txt
+
+      - name: Restore hourly cache
+        uses: actions/cache/restore@v6
+        with:
+          path: cache/h1
+          key: dukascopy-h1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: dukascopy-h1-
+
+      - run: python -m pytest -q tests/test_rulesearch.py tests/test_dukascopy.py
+
+      - id: search
+        run: python -u research_search.py --${{ inputs.mode }} --budget-min 70
+
+      - name: Save hourly cache
+        # also after a failed step: months already downloaded must be kept
+        if: always() && hashFiles('cache/h1/**') != '' && steps.search.outputs.fetched != '0' && steps.search.outputs.fetched != ''
+        uses: actions/cache/save@v6
+        with:
+          path: cache/h1
+          key: dukascopy-h1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Commit result
+        if: inputs.mode != 'fetch'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/research/search.json site/research/search_judge.json 2>/dev/null || git add site/research/search.json
+          if git diff --cached --quiet; then
+            echo "unchanged"
+          else
+            git commit -m "search: fx_search_v1 ${{ inputs.mode }} [skip ci]"
+            for i in 1 2 3 4 5; do
+              git pull --rebase --autostash && git push && break
+              sleep $((i * 5))
+            done
+          fi
+
+      - name: Alert on failure
+        if: failure()
+        uses: ./.github/actions/alert
+        with:
+          title: "⚠ ${{ github.workflow }} が失敗"
+          body: "ワークフロー ${{ github.workflow }} が失敗しました。結果は記録していません。原因はログを確認してください。"
