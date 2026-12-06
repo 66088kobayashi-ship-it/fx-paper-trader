@@ -1,0 +1,485 @@
+{
+ "generated_at": "2026-12-06T11:06:22+00:00",
+ "prereg": "0d6f5c5 2026-12-06 20:04:19 +0900",
+ "prereg_dirty": false,
+ "selection_sha256": "0d02f6a1aed4fac32cc750a1891748b83d7851ce69f540034691da7fb76397d5",
+ "selection_commit": "9888250",
+ "judge_days": [
+  "2020-01-01",
+  "2026-11-30"
+ ],
+ "pairs": [
+  {
+   "pair": "USDCHF",
+   "spread_floor_pips": 0.6
+  },
+  {
+   "pair": "USDCAD",
+   "spread_floor_pips": 0.7
+  },
+  {
+   "pair": "NZDUSD",
+   "spread_floor_pips": 0.8
+  }
+ ],
+ "spread_bp": {
+  "USDCHF": {
+   "all": 1.768,
+   "by_ny_hour": {
+    "0": 1.17,
+    "1": 1.176,
+    "2": 1.123,
+    "3": 1.08,
+    "4": 1.059,
+    "5": 1.054,
+    "6": 1.049,
+    "7": 1.038,
+    "8": 1.028,
+    "9": 1.046,
+    "10": 1.31,
+    "11": 0.992,
+    "12": 1.061,
+    "13": 1.06,
+    "14": 1.224,
+    "15": 1.079,
+    "16": 1.168,
+    "17": 9.942,
+    "18": 7.344,
+    "19": 1.671,
+    "20": 1.243,
+    "21": 1.169,
+    "22": 1.168,
+    "23": 1.17
+   }
+  },
+  "USDCAD": {
+   "all": 1.224,
+   "by_ny_hour": {
+    "0": 0.988,
+    "1": 0.987,
+    "2": 0.995,
+    "3": 0.911,
+    "4": 0.908,
+    "5": 0.907,
+    "6": 0.889,
+    "7": 0.9,
+    "8": 0.855,
+    "9": 0.858,
+    "10": 1.098,
+    "11": 0.809,
+    "12": 0.856,
+    "13": 0.867,
+    "14": 0.97,
+    "15": 0.853,
+    "16": 0.884,
+    "17": 5.091,
+    "18": 3.453,
+    "19": 1.23,
+    "20": 1.043,
+    "21": 1.01,
+    "22": 1.01,
+    "23": 0.991
+   }
+  },
+  "NZDUSD": {
+   "all": 2.509,
+   "by_ny_hour": {
+    "0": 1.901,
+    "1": 1.929,
+    "2": 1.872,
+    "3": 1.811,
+    "4": 1.803,
+    "5": 1.799,
+    "6": 1.784,
+    "7": 1.786,
+    "8": 1.766,
+    "9": 1.778,
+    "10": 2.113,
+    "11": 1.719,
+    "12": 1.749,
+    "13": 2.154,
+    "14": 2.324,
+    "15": 2.296,
+    "16": 2.034,
+    "17": 11.113,
+    "18": 6.156,
+    "19": 2.469,
+    "20": 1.989,
+    "21": 1.953,
+    "22": 1.98,
+    "23": 1.934
+   }
+  }
+ },
+ "t_required": 2.576,
+ "results": [
+  {
+   "hour": 20,
+   "days": "Thu",
+   "signal": "short",
+   "hold": 4,
+   "name": "20:00NY Thu short 4h",
+   "search_t": 2.87,
+   "search_mean": 1.549,
+   "n": 1080,
+   "mean": -1.602,
+   "se": 0.868,
+   "t": -1.85,
+   "by_pair": {
+    "USDCHF": -1.287,
+    "USDCAD": -1.809,
+    "NZDUSD": -1.71
+   },
+   "criteria": [
+    {
+     "id": 1,
+     "label": "トレード ≥ 300回",
+     "pass": true
+    },
+    {
+     "id": 2,
+     "label": "平均（コスト込み）> 0 かつ t ≥ 2.576",
+     "pass": false
+    },
+    {
+     "id": 3,
+     "label": "3ペアのうち2つ以上で平均 > 0",
+     "pass": false
+    }
+   ],
+   "pass": false
+  },
+  {
+   "hour": 20,
+   "days": "Thu",
+   "signal": "rev4",
+   "hold": 8,
+   "name": "20:00NY Thu rev4 8h",
+   "search_t": 2.4,
+   "search_mean": 1.773,
+   "n": 1065,
+   "mean": 0.126,
+   "se": 0.948,
+   "t": 0.13,
+   "by_pair": {
+    "USDCHF": -1.622,
+    "USDCAD": -0.506,
+    "NZDUSD": 2.518
+   },
+   "criteria": [
+    {
+     "id": 1,
+     "label": "トレード ≥ 300回",
+     "pass": true
+    },
+    {
+     "id": 2,
+     "label": "平均（コスト込み）> 0 かつ t ≥ 2.576",
+     "pass": false
+    },
+    {
+     "id": 3,
+     "label": "3ペアのうち2つ以上で平均 > 0",
+     "pass": false
+    }
+   ],
+   "pass": false
+  },
+  {
+   "hour": 16,
+   "days": "Thu",
+   "signal": "long",
+   "hold": 4,
+   "name": "16:00NY Thu long 4h",
+   "search_t": 2.38,
+   "search_mean": 0.928,
+   "n": 1074,
+   "mean": -1.295,
+   "se": 0.421,
+   "t": -3.08,
+   "by_pair": {
+    "USDCHF": -2.32,
+    "USDCAD": -0.631,
+    "NZDUSD": -0.936
+   },
+   "criteria": [
+    {
+     "id": 1,
+     "label": "トレード ≥ 300回",
+     "pass": true
+    },
+    {
+     "id": 2,
+     "label": "平均（コスト込み）> 0 かつ t ≥ 2.576",
+     "pass": false
+    },
+    {
+     "id": 3,
+     "label": "3ペアのうち2つ以上で平均 > 0",
+     "pass": false
+    }
+   ],
+   "pass": false
+  },
+  {
+   "hour": 18,
+   "days": "Tue",
+   "signal": "rev4",
+   "hold": 8,
+   "name": "18:00NY Tue rev4 8h",
+   "search_t": 2.34,
+   "search_mean": 1.596,
+   "n": 1073,
+   "mean": -2.044,
+   "se": 0.853,
+   "t": -2.4,
+   "by_pair": {
+    "USDCHF": -3.909,
+    "USDCAD": -1.041,
+    "NZDUSD": -1.188
+   },
+   "criteria": [
+    {
+     "id": 1,
+     "label": "トレード ≥ 300回",
+     "pass": true
+    },
+    {
+     "id": 2,
+     "label": "平均（コスト込み）> 0 かつ t ≥ 2.576",
+     "pass": false
+    },
+    {
+     "id": 3,
+     "label": "3ペアのうち2つ以上で平均 > 0",
+     "pass": false
+    }
+   ],
+   "pass": false
+  },
+  {
+   "hour": 7,
+   "days": "Tue",
+   "signal": "mom24",
+   "hold": 8,
+   "name": "07:00NY Tue mom24 8h",
+   "search_t": 2.3,
+   "search_mean": 2.221,
+   "n": 1072,
+   "mean": -3.705,
+   "se": 1.363,
+   "t": -2.72,
+   "by_pair": {
+    "USDCHF": -2.731,
+    "USDCAD": -3.358,
+    "NZDUSD": -5.029
+   },
+   "criteria": [
+    {
+     "id": 1,
+     "label": "トレード ≥ 300回",
+     "pass": true
+    },
+    {
+     "id": 2,
+     "label": "平均（コスト込み）> 0 かつ t ≥ 2.576",
+     "pass": false
+    },
+    {
+     "id": 3,
+     "label": "3ペアのうち2つ以上で平均 > 0",
+     "pass": false
+    }
+   ],
+   "pass": false
+  },
+  {
+   "hour": 15,
+   "days": "Tue",
+   "signal": "rev4",
+   "hold": 8,
+   "name": "15:00NY Tue rev4 8h",
+   "search_t": 1.98,
+   "search_mean": 1.237,
+   "n": 1076,
+   "mean": -1.654,
+   "se": 0.878,
+   "t": -1.88,
+   "by_pair": {
+    "USDCHF": -1.601,
+    "USDCAD": -0.745,
+    "NZDUSD": -2.612
+   },
+   "criteria": [
+    {
+     "id": 1,
+     "label": "トレード ≥ 300回",
+     "pass": true
+    },
+    {
+     "id": 2,
+     "label": "平均（コスト込み）> 0 かつ t ≥ 2.576",
+     "pass": false
+    },
+    {
+     "id": 3,
+     "label": "3ペアのうち2つ以上で平均 > 0",
+     "pass": false
+    }
+   ],
+   "pass": false
+  },
+  {
+   "hour": 17,
+   "days": "Fri",
+   "signal": "long",
+   "hold": 4,
+   "name": "17:00NY Fri long 4h",
+   "search_t": 1.77,
+   "search_mean": 0.832,
+   "n": 1079,
+   "mean": -3.822,
+   "se": 0.578,
+   "t": -6.62,
+   "by_pair": {
+    "USDCHF": -4.882,
+    "USDCAD": -2.099,
+    "NZDUSD": -4.487
+   },
+   "criteria": [
+    {
+     "id": 1,
+     "label": "トレード ≥ 300回",
+     "pass": true
+    },
+    {
+     "id": 2,
+     "label": "平均（コスト込み）> 0 かつ t ≥ 2.576",
+     "pass": false
+    },
+    {
+     "id": 3,
+     "label": "3ペアのうち2つ以上で平均 > 0",
+     "pass": false
+    }
+   ],
+   "pass": false
+  },
+  {
+   "hour": 16,
+   "days": "Mon",
+   "signal": "long",
+   "hold": 4,
+   "name": "16:00NY Mon long 4h",
+   "search_t": 1.64,
+   "search_mean": 0.604,
+   "n": 1074,
+   "mean": -1.544,
+   "se": 0.541,
+   "t": -2.85,
+   "by_pair": {
+    "USDCHF": -1.289,
+    "USDCAD": -1.278,
+    "NZDUSD": -2.063
+   },
+   "criteria": [
+    {
+     "id": 1,
+     "label": "トレード ≥ 300回",
+     "pass": true
+    },
+    {
+     "id": 2,
+     "label": "平均（コスト込み）> 0 かつ t ≥ 2.576",
+     "pass": false
+    },
+    {
+     "id": 3,
+     "label": "3ペアのうち2つ以上で平均 > 0",
+     "pass": false
+    }
+   ],
+   "pass": false
+  },
+  {
+   "hour": 15,
+   "days": "Tue",
+   "signal": "rev1",
+   "hold": 4,
+   "name": "15:00NY Tue rev1 4h",
+   "search_t": 1.63,
+   "search_mean": 0.741,
+   "n": 1075,
+   "mean": -1.987,
+   "se": 0.51,
+   "t": -3.9,
+   "by_pair": {
+    "USDCHF": -1.823,
+    "USDCAD": -2.12,
+    "NZDUSD": -2.018
+   },
+   "criteria": [
+    {
+     "id": 1,
+     "label": "トレード ≥ 300回",
+     "pass": true
+    },
+    {
+     "id": 2,
+     "label": "平均（コスト込み）> 0 かつ t ≥ 2.576",
+     "pass": false
+    },
+    {
+     "id": 3,
+     "label": "3ペアのうち2つ以上で平均 > 0",
+     "pass": false
+    }
+   ],
+   "pass": false
+  },
+  {
+   "hour": 7,
+   "days": "Fri",
+   "signal": "mom1",
+   "hold": 8,
+   "name": "07:00NY Fri mom1 8h",
+   "search_t": 1.61,
+   "search_mean": 1.59,
+   "n": 1076,
+   "mean": 0.309,
+   "se": 1.592,
+   "t": 0.19,
+   "by_pair": {
+    "USDCHF": -1.682,
+    "USDCAD": 0.767,
+    "NZDUSD": 1.847
+   },
+   "criteria": [
+    {
+     "id": 1,
+     "label": "トレード ≥ 300回",
+     "pass": true
+    },
+    {
+     "id": 2,
+     "label": "平均（コスト込み）> 0 かつ t ≥ 2.576",
+     "pass": false
+    },
+    {
+     "id": 3,
+     "label": "3ペアのうち2つ以上で平均 > 0",
+     "pass": true
+    }
+   ],
+   "pass": false
+  }
+ ],
+ "pass": false,
+ "holdout_all_rules": {
+  "mean_of_means": -1.734,
+  "count_t2": 1,
+  "rules": 4608,
+  "rank_corr_search_t": 0.595
+ },
+ "runtime_s": 1.4
+}
