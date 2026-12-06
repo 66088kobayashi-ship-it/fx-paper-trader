@@ -12,9 +12,14 @@ a position in the US dollar against the other currency of the pair, chosen by
 
 24 x 6 x 8 x 4 = 4,608 rules. All pairs are dollar pairs and every return is
 written as the dollar's return (bp), so one rule can be pooled across pairs.
-Hourly BID candles: enter at the open of the hour, exit at the close of the last
-hour of the hold, the spread paid once. A trade is skipped when a candle it needs
-is missing (weekends, gaps).
+
+Prices (amended 2026-12-06, before the judgement): hourly BID and ASK candles.
+Enter at the open of the hour, exit at the close of the last hour of the hold;
+buy at the ask, sell at the bid, so the spread actually quoted at that moment is
+paid (it widens sharply around the 17:00 New York rollover, which BID candles
+alone turn into a false dip and rebound). The ask is taken as at least the bid
+plus the pair's fixed spread. The prior-move signals use mid prices. A trade is
+skipped when a candle it needs is missing (weekends, gaps).
 """
 from __future__ import annotations
 
@@ -76,8 +81,15 @@ def rules() -> list[Rule]:
 # ---------------------------------------------------------------- per pair
 
 
-def prepare(h1: pd.DataFrame, pair: Pair) -> dict:
-    """Arrays of one pair's hourly candles: epoch hours, New York hour, trading day."""
+def prepare(bid: pd.DataFrame, ask: pd.DataFrame, pair: Pair) -> dict:
+    """Arrays of one pair's hourly candles (BID and ASK on the same hours): epoch
+    hours, New York hour, trading day, prices."""
+    both = bid[["open", "close"]].add_suffix("_b").join(ask[["open", "close"]].add_suffix("_a"), how="inner")
+    floor = pair.spread_pips * pair.pip
+    ob, cb = both["open_b"].to_numpy(float), both["close_b"].to_numpy(float)
+    oa = np.maximum(both["open_a"].to_numpy(float), ob + floor)
+    ca = np.maximum(both["close_a"].to_numpy(float), cb + floor)
+    h1 = both
     idx = h1.index
     hours = (idx.as_unit("s").asi8 // 3600).astype(np.int64)
     ny = idx.tz_convert(NY)
@@ -86,7 +98,7 @@ def prepare(h1: pd.DataFrame, pair: Pair) -> dict:
     return {"pair": pair, "h": hours,
             "ny_hour": ny.hour.to_numpy(), "tday": tday.to_numpy().astype("datetime64[D]"),
             "wd": tday.day_of_week.to_numpy(),
-            "o": h1["open"].to_numpy(float), "c": h1["close"].to_numpy(float)}
+            "ob": ob, "cb": cb, "oa": oa, "ca": ca, "om": (ob + oa) / 2.0}
 
 
 def _lookup(p: dict, hours: np.ndarray) -> np.ndarray:
@@ -99,21 +111,25 @@ def _lookup(p: dict, hours: np.ndarray) -> np.ndarray:
 
 def legs(p: dict, hour: int, hold: int, day_lo: str, day_hi: str) -> dict:
     """Trades entered at `hour` New York on trading days in [day_lo, day_hi]:
-    trading day, weekday, dollar return (bp), cost (bp), and the dollar's prior
-    move sign for every lookback."""
+    trading day, weekday, net return (bp) of buying and of selling the dollar,
+    the spread paid (bp), and the sign of the dollar's prior (mid) move for every lookback."""
     pair = p["pair"]
     sel = np.flatnonzero((p["ny_hour"] == hour) & (p["tday"] >= np.datetime64(day_lo)) & (p["tday"] <= np.datetime64(day_hi)))
     ex = _lookup(p, p["h"][sel] + hold - 1)
     ok = ex >= 0
     sel, ex = sel[ok], ex[ok]
+    lg = np.log
+    buy_pair = (lg(p["cb"][ex]) - lg(p["oa"][sel])) * 1e4  # buy the pair at the ask, sell at the bid
+    sell_pair = (lg(p["ob"][sel]) - lg(p["ca"][ex])) * 1e4  # sell at the bid, buy back at the ask
+    long_usd, short_usd = (buy_pair, sell_pair) if pair.usd_base else (sell_pair, buy_pair)
+    om = p["om"]
+    mid = ((lg(p["cb"][ex] + p["ca"][ex]) - lg(p["ob"][sel] + p["oa"][sel])) * 1e4) * (1.0 if pair.usd_base else -1.0)
+    out = {"tday": p["tday"][sel], "wd": p["wd"][sel], "long": long_usd, "short": short_usd,
+           "r": mid, "cost": mid - long_usd}  # cost: what buying the dollar loses to the spreads
     sgn = 1.0 if pair.usd_base else -1.0
-    o, c = p["o"], p["c"]
-    out = {"tday": p["tday"][sel], "wd": p["wd"][sel],
-           "r": sgn * (np.log(c[ex]) - np.log(o[sel])) * 1e4,
-           "cost": pair.spread_pips * pair.pip / o[sel] * 1e4}
     for L in LOOKBACKS:
         back = _lookup(p, p["h"][sel] - L)
-        prior = np.where(back >= 0, sgn * (np.log(o[sel]) - np.log(o[np.maximum(back, 0)])), np.nan)
+        prior = np.where(back >= 0, sgn * (lg(om[sel]) - lg(om[np.maximum(back, 0)])), np.nan)
         out[f"s{L}"] = np.sign(prior)  # nan when the candle L hours back is missing
     return out
 
@@ -156,7 +172,7 @@ def daily_matrix(prepared: list[dict], rule_list: list[Rule], day_lo: str, day_h
             for k in ks:
                 pos = positions(leg, rule_list[k])
                 m = okd & (pos != 0)
-                net = pos[m] * leg["r"][m] - leg["cost"][m]
+                net = np.where(pos[m] > 0, leg["long"][m], leg["short"][m])
                 S[k] += np.bincount(di[m], weights=net, minlength=D)
                 N[k] += np.bincount(di[m], minlength=D)
                 per_pair[p["pair"].symbol][k] += (net.sum(), m.sum())

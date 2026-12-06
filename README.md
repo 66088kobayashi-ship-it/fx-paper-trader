@@ -114,6 +114,7 @@ GitHub Actions (毎時)
 `research_search.py`（`search` ワークフローを手動実行。`fetch` → `PREREGISTRATION.md` の fx_search_v1 を確定して commit → `search` → `judge` を1回）。「入る時刻 × 曜日 × 方向の決め方 × 持つ時間」の 4,608個のルールを、4ペアの 2004〜2019年で総当たりし、上位10個を機械的に選ぶ。判定は、一度も使っていない USD/CHF・USD/CAD・NZD/USD の 2020〜2026年で1回だけ（10個試す分、t ≥ 2.576）。
 
 - 実装は `fxpaper/rulesearch.py`、結果は `site/research/search.json`（探索）と `site/research/search_judge.json`（判定）
+- 判定の前に修正：BID だけだと NY 17時の日替わりのスプレッド拡大が偽の値動きになるので、BID と ASK の両方で約定させる形に変えて探索をやり直す（BID だけの探索結果は `site/research/search_v0_bidonly.json`）
 
 ### fx_monthend_v1（月末のロンドン16時フィックス×株価の差：2026-12-06 判定、不合格）
 
