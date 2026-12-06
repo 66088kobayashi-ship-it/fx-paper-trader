@@ -8,7 +8,10 @@
 Search: USDJPY, EURUSD, GBPUSD, AUDUSD, trading days 2004-03-01..2019-12-31.
 Judge:  USDCHF, USDCAD, NZDUSD (never used before), trading days 2020-01-01..2026-11-30.
 
-Offline: --bars-dir DIR with <SYMBOL>_h1.csv.gz (index = bar start UTC, BID open/high/low/close).
+Prices: hourly BID and ASK candles (amended before the judgement; see PREREGISTRATION.md).
+
+Offline: --bars-dir DIR with <SYMBOL>_BID_h1.csv.gz and <SYMBOL>_ASK_h1.csv.gz
+         (index = bar start UTC, open/high/low/close).
 """
 from __future__ import annotations
 
@@ -54,39 +57,65 @@ def git(*args: str) -> str | None:
         return None
 
 
-def load(a, pairs: list[RS.Pair], months, log=print) -> dict[str, pd.DataFrame]:
-    if a.bars_dir:
-        out = {}
-        for p in pairs:
-            b = pd.read_csv(Path(a.bars_dir) / f"{p.symbol}_h1.csv.gz", index_col=0)
-            b.index = pd.to_datetime(b.index, utc=True)
-            out[p.symbol] = b.sort_index()
-        return out
-    return {p.symbol: DK.HourCache(a.cache_dir, p.symbol, factor=p.factor).frame(*months) for p in pairs}
+SIDES = ("BID", "ASK")
+
+
+def load(a, pairs: list[RS.Pair], months, log=print) -> dict[str, dict[str, pd.DataFrame]]:
+    out = {}
+    for p in pairs:
+        out[p.symbol] = {}
+        for side in SIDES:
+            if a.bars_dir:
+                b = pd.read_csv(Path(a.bars_dir) / f"{p.symbol}_{side}_h1.csv.gz", index_col=0)
+                b.index = pd.to_datetime(b.index, utc=True)
+                out[p.symbol][side] = b.sort_index()
+            else:
+                out[p.symbol][side] = DK.HourCache(a.cache_dir, p.symbol, side=side, factor=p.factor).frame(*months)
+    return out
+
+
+def prepared(a, pairs, months) -> list[dict]:
+    h1 = load(a, pairs, months)
+    return [RS.prepare(h1[p.symbol]["BID"], h1[p.symbol]["ASK"], p) for p in pairs]
 
 
 def fetch(a, log=print) -> int:
     t0, fetched, missing = time.time(), 0, {}
     for pairs, months in ((RS.SEARCH_PAIRS, SEARCH_MONTHS), (RS.HOLDOUT_PAIRS, JUDGE_MONTHS)):
         for p in pairs:
-            left = a.budget_min * 60 - (time.time() - t0)
-            info = DK.HourCache(a.cache_dir, p.symbol, factor=p.factor).fill(*months, budget_s=max(left, 0), pause=1.0, log=log)
-            fetched += len(info["fetched"])
-            if info["missing"]:
-                missing[p.symbol] = len(info["missing"])
+            for side in SIDES:
+                left = a.budget_min * 60 - (time.time() - t0)
+                info = DK.HourCache(a.cache_dir, p.symbol, side=side, factor=p.factor).fill(
+                    *months, budget_s=max(left, 0), pause=1.0, log=log)
+                fetched += len(info["fetched"])
+                if info["missing"]:
+                    missing[f"{p.symbol}_{side}"] = len(info["missing"])
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-            f.write(f"fetched={fetched}\n")
+            f.write(f"fetched={fetched}\ncomplete={'false' if missing else 'true'}\n")
     if missing:
-        print(f"[search] hourly cache incomplete {missing}: run --fetch again")
-        return 1
+        print(f"[search] hourly cache incomplete {missing}: fetch again")
+        return 0
     for pairs, months in ((RS.SEARCH_PAIRS, SEARCH_MONTHS), (RS.HOLDOUT_PAIRS, JUDGE_MONTHS)):
-        for sym, b in load(a, pairs, months).items():
-            per = pd.Series(1, index=b.index).resample("MS").size()
-            print(f"[search] {sym}: {b.index[0]}..{b.index[-1]}, {len(b)} hourly candles, "
+        for sym, sides in load(a, pairs, months).items():
+            b, k = sides["BID"], sides["ASK"]
+            both = b.index.intersection(k.index)
+            per = pd.Series(1, index=both).resample("MS").size()
+            print(f"[search] {sym}: BID {len(b)}, ASK {len(k)}, both {len(both)} hourly candles, {both[0]}..{both[-1]}, "
                   f"months with < 50% of the median: {[d.strftime('%Y-%m') for d, n in per.items() if n < 0.5 * per.median()]}")
     print("[search] coverage only: no returns computed")
     return 0
+
+
+def spreads(prep: list[dict], day_lo: str, day_hi: str) -> dict:
+    """Mean quoted spread at the open of each New York hour (bp), per pair (reference)."""
+    out = {}
+    for p in prep:
+        m = (p["tday"] >= np.datetime64(day_lo)) & (p["tday"] <= np.datetime64(day_hi))
+        sp = (p["oa"] - p["ob"]) / p["om"] * 1e4
+        by = pd.Series(sp[m]).groupby(p["ny_hour"][m]).mean()
+        out[p["pair"].symbol] = {"all": r(sp[m].mean()), "by_ny_hour": {int(h): r(v) for h, v in by.items()}}
+    return out
 
 
 def rule_rows(rule_list, idx, st, per_pair) -> list[dict]:
@@ -100,10 +129,9 @@ def rule_rows(rule_list, idx, st, per_pair) -> list[dict]:
 
 def search(a) -> int:
     t0 = time.time()
-    h1 = load(a, RS.SEARCH_PAIRS, SEARCH_MONTHS)
-    prepared = [RS.prepare(h1[p.symbol], p) for p in RS.SEARCH_PAIRS]
+    prep = prepared(a, RS.SEARCH_PAIRS, SEARCH_MONTHS)
     rule_list = RS.rules()
-    mat = RS.daily_matrix(prepared, rule_list, *SEARCH_DAYS)
+    mat = RS.daily_matrix(prep, rule_list, *SEARCH_DAYS)
     S, N = mat["S"], mat["N"]
     st = RS.stats(S, N)
     big = st["n"] >= MIN_TRADES_SEARCH
@@ -118,7 +146,9 @@ def search(a) -> int:
         "prereg": git("log", "-1", "--format=%h %ad", "--date=iso", "--", "PREREGISTRATION.md"),
         "prereg_dirty": bool(git("status", "--porcelain", "--", "PREREGISTRATION.md")),
         "search_days": list(SEARCH_DAYS),
-        "pairs": [{"pair": p.symbol, "spread_pips": p.spread_pips} for p in RS.SEARCH_PAIRS],
+        "pairs": [{"pair": p.symbol, "spread_floor_pips": p.spread_pips} for p in RS.SEARCH_PAIRS],
+        "prices": "BID と ASK（買いは ASK、売りは BID。ASK は BID ＋ 固定スプレッド以上）",
+        "spread_bp": spreads(prep, *SEARCH_DAYS),
         "grid": {"hours": len(RS.HOURS), "days": list(RS.DAYS), "signals": list(RS.SIGNALS), "holds": list(RS.HOLDS)},
         "rules": len(rule_list), "rules_with_min_trades": int(big.sum()), "min_trades": MIN_TRADES_SEARCH,
         "positive": int((big & (st["mean"] > 0)).sum()),
@@ -153,9 +183,8 @@ def judge(a) -> int:
     sel = json.loads(raw)
     chosen = [RS.Rule(x["hour"], x["days"], x["signal"], x["hold"]) for x in sel["chosen"]]
     t0 = time.time()
-    h1 = load(a, RS.HOLDOUT_PAIRS, JUDGE_MONTHS)
-    prepared = [RS.prepare(h1[p.symbol], p) for p in RS.HOLDOUT_PAIRS]
-    mat = RS.daily_matrix(prepared, chosen, *JUDGE_DAYS)
+    prep = prepared(a, RS.HOLDOUT_PAIRS, JUDGE_MONTHS)
+    mat = RS.daily_matrix(prep, chosen, *JUDGE_DAYS)
     st = RS.stats(mat["S"], mat["N"])
     results = []
     for i, ru in enumerate(chosen):
@@ -172,7 +201,7 @@ def judge(a) -> int:
                         "by_pair": pp, "criteria": c, "pass": all(x["pass"] for x in c)})
     # reference: does the search ranking carry over at all? (all rules, rank correlation of t)
     rule_list = RS.rules()
-    full = RS.daily_matrix(prepared, rule_list, *JUDGE_DAYS)
+    full = RS.daily_matrix(prep, rule_list, *JUDGE_DAYS)
     st_all = RS.stats(full["S"], full["N"])
     ts, th = np.array(sel["t_all"], dtype=float), st_all["t"]
     ok = np.isfinite(ts) & np.isfinite(th)
@@ -183,7 +212,8 @@ def judge(a) -> int:
         "prereg_dirty": bool(git("status", "--porcelain", "--", "PREREGISTRATION.md")),
         "selection_sha256": hashlib.sha256(raw).hexdigest(), "selection_commit": git("log", "-1", "--format=%h", "--", str(src)),
         "judge_days": list(JUDGE_DAYS),
-        "pairs": [{"pair": p.symbol, "spread_pips": p.spread_pips} for p in RS.HOLDOUT_PAIRS],
+        "pairs": [{"pair": p.symbol, "spread_floor_pips": p.spread_pips} for p in RS.HOLDOUT_PAIRS],
+        "spread_bp": spreads(prep, *JUDGE_DAYS),
         "t_required": T_JUDGE, "results": results, "pass": any(x["pass"] for x in results),
         "holdout_all_rules": {"mean_of_means": r(np.nanmean(st_all["mean"])), "count_t2": int(np.sum(st_all["t"] >= 2)),
                               "rules": len(rule_list), "rank_corr_search_t": r(rank_corr)},

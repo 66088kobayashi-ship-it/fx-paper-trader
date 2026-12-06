@@ -13,6 +13,9 @@ on:
         type: choice
         options: [fetch, search, judge]
         default: fetch
+      attempt:
+        description: "fetch only: attempt number (the run starts the next one until the cache is complete, at most 6)"
+        default: "1"
 
 concurrency:
   group: fx-shape
@@ -57,6 +60,12 @@ jobs:
         with:
           path: cache/h1
           key: dukascopy-h1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Fetch again
+        if: inputs.mode == 'fetch' && steps.search.outputs.complete == 'false' && fromJSON(inputs.attempt) < 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run search.yml --ref main -f mode=fetch -f attempt=$(( ${{ inputs.attempt }} + 1 ))
 
       - name: Commit result
         if: inputs.mode != 'fetch'
