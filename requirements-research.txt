@@ -3,4 +3,4 @@
 # The hourly update does not need these.
 -r requirements.txt
 lightgbm==4.7.0
-holidays==0.110
+holidays==0.111
