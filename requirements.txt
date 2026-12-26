@@ -1,5 +1,5 @@
 # pinned (tested in CI); Dependabot opens weekly update PRs
-yfinance==1.8.0
+yfinance==1.9.0
 curl_cffi==0.17.0
 pandas==3.1.2
 numpy==2.5.5
