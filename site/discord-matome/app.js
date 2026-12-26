@@ -1,6 +1,6 @@
-import { clean, extract, links, refs, parseLinks, parseInvites, idTime, rank, forClaude, short } from './lib.js?v=2';
+import { clean, extract, links, refs, parseLinks, parseInvites, idTime, rank, forClaude, short } from './lib.js?v=3';
 
-const API = 'https://discord.com/api/v10', DAY = 86400e3, GAP = 900;
+const API = 'https://discord.com/api/v10', DAY = 86400e3, GAP = 900, EVERY = 600e3;   // EVERY: 自動更新の間隔
 const MAX_RUN = 60, PER_SV = 80, MAX_ALL = 500, KEEP = 60 * DAY, MAX_MSG = 5000;   // 1回に読む数、1サーバーの数、全体の数、保存期間、保存件数
 const BASE = ['identify', 'guilds', 'messages.read'], WIDE = [...BASE, 'guilds.channels.read'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -48,7 +48,7 @@ class Bridge {
 const dc = new Bridge();
 
 // ---------- 保存（この端末のDiscordの中だけ） ----------
-// sv: 読むサーバー、ch: 読むチャンネル（auto=1 は自動で見つけたもの）、hide: 外したもの、bad: 見られなかったもの、wide: 一覧の許可（1=あり 0=断られた）
+// sv: 読むサーバー、ch: 読むチャンネル（auto=1 は自動で見つけたもの）、hide: 外したもの、bad: 見られなかったもの、wide: 一覧の許可（1=あり 0=断られた）、live: 自動更新（0=しない）
 const EMPTY = () => ({ ch: [], msg: [], done: {}, at: 0, hide: {}, bad: {}, sv: null });
 let db = (() => {
   let d = {}; try { d = JSON.parse(localStorage.getItem('matome1') || '{}'); } catch { /* 保存できない環境 */ }
@@ -144,7 +144,8 @@ function takeList(gid, list) {
 async function readOne(c) {
   const get = () => dc.call('GET_CHANNEL', { channel_id: c.id }, c.auto ? (run.mute < 3 ? 8000 : 4000) : 12000);   // 返事のないものが続くときは早めに見切る
   let d = await get(); run.mute = 0;
-  if (!c.at && !c.auto && !NOREAD[d.type] && !(d.messages || []).length) { await sleep(GAP); d = await get(); }
+  // 一度開いたチャンネルでは、Discordは手元の古い内容を先に返し、新しい投稿はその後で取りに行く。少し待って、もう一度聞く。
+  if ((c.at || (!c.auto && !(d.messages || []).length)) && !NOREAD[d.type] && !run.stop) { await sleep(GAP); sent = Date.now(); d = await get().catch(() => d); }
   c.name = d.name || c.name; c.type = d.type; c.gid = String(d.guild_id || c.gid || ''); c.gname = gname(c.gid); c.err = NOREAD[d.type] ? `${NOREAD[d.type]}は読めません` : '';
   if (!c.auto && c.gid) db.sv[c.gid] = 1;                          // 自分で教えたチャンネルのサーバーは、読む対象に入れる
   const raw = (d.messages || []).map(m => ({ ...m, guild_id: m.guild_id || c.gid })), got = raw.map(clean).filter(Boolean).map(m => ({ ...m, cid: c.id })), ts = raw.map(m => Date.parse(m.timestamp)).filter(Number.isFinite);
@@ -155,21 +156,23 @@ async function readOne(c) {
   c.n = raw.length; c.at = Date.now();
   return [{ content: d.topic || '', guild_id: c.gid }, ...raw].flatMap(links);
 }
-/** 選んだサーバーを読む。only を渡すと、そのサーバー（またはチャンネル）だけ。 */
-async function readServers(force, only) {
-  run = { i: 0, n: 0, name: 'サーバーを確認しています', stop: false, mute: 0 }; draw();
+let sent = 0;                                                     // 最後に読み取りを頼んだ時刻
+/** 選んだサーバーを読む。only を渡すと、そのサーバー（またはチャンネル）だけ。quiet なら、画面を動かさずに裏で読む。 */
+async function readServers(force, only, quiet) {
+  const self = run = { i: 0, n: 0, name: 'サーバーを確認しています', stop: false, mute: 0, quiet }; let bad = 0; if (!quiet) draw();
   const mine = c => !only || only.has(c.gid) || only.has(c.id);
   if (bearer) for (const g of Object.keys(db.sv)) {
     if (run.stop || (only && !only.has(g))) continue;
     run.name = `${gname(g)} の一覧を確認しています`; tick();
-    try { takeList(g, await listChannels(g)); } catch (e) { info.push(`list ${g} ${e.code} ${e.message}`); }
+    try { takeList(g, await listChannels(g)); } catch (e) { bad++; info.push(`list ${g} ${e.code} ${e.message}`); }
     await sleep(250);
   }
-  const q = db.ch.filter(c => active(c) && mine(c) && due(c, force)).sort((a, b) => !!a.auto - !!b.auto || rank(a) - rank(b) || (b.last || 0) - (a.last || 0));
-  let i = 0, ok = 0, last = 0;
+  // 自動のときは、しばらく読んでいない順。数が多くても、回を重ねれば全部に届く
+  const q = db.ch.filter(c => active(c) && mine(c) && due(c, force)).sort((a, b) => (force ? 0 : (a.at || 0) - (b.at || 0)) || !!a.auto - !!b.auto || rank(a) - rank(b) || (b.last || 0) - (a.last || 0));
+  let i = 0, ok = 0;
   for (; i < q.length && i < MAX_RUN && !run.stop && !dc.dead; i++) {
     const c = q[i]; run.i = i + 1; run.n = Math.min(q.length, MAX_RUN); run.name = `${c.gname || ''}${c.name ? ' #' + c.name : ''}`; tick();
-    const w = last + GAP - Date.now(); if (w > 0) await sleep(w); last = Date.now();
+    const w = sent + GAP - Date.now(); if (w > 0) await sleep(w); sent = Date.now();
     try {
       const l = await readOne(c); for (const x of l) if (want(x)) q.push(enroll(x, 1));
       if (!c.err) ok++; else if (c.auto) drop(c);                   // 自動で見つけたフォーラムなどは、一覧に残さない
@@ -180,12 +183,13 @@ async function readServers(force, only) {
       else { c.err = e.code === 'timeout' ? '応答なし（見る権限がない可能性）' : e.code === 4005 ? '見つかりません（権限がないか削除済み）' : e.message; c.at = c.at || Date.now(); }
     }
   }
-  run = null; if (ok) db.at = Date.now(); save();
-  return { ok, left: Math.max(0, q.length - i) };
+  run = null; if (ok || (!q.length && !bad && !dc.dead && db.ch.some(c => c.at))) db.at = Date.now(); save();   // 新着がないと分かったときも「確認した」とする
+  return { ok, left: Math.max(0, q.length - i), quiet: self.quiet };
 }
 /** 選んだのに、読み始める入口（チャンネル）がまだないサーバー。 */
 const lacking = () => Object.keys(db.sv).filter(g => !full.has(g) && !db.ch.some(c => c.gid === g && c.on && !c.err));
 async function go(force, only) {
+  if (run && run.quiet) { run.quiet = false; return draw(); }              // 裏で読んでいる途中なら、進み具合を見せる
   if (run) return toast(BUSY);
   if (!Object.keys(db.sv).length) return toast('読みたいサーバーにチェックを入れてください');
   const p = askWide(); if (p) await Promise.race([p, sleep(25000)]);         // 許可の確認中なら少し待つ（返事がなければ先に進む）
@@ -204,15 +208,18 @@ async function learn(list) {
   const ng = cs.filter(c => c.err).length, names = [...new Set(cs.filter(c => !c.err && c.gid).map(c => gname(c.gid)))];
   toast(dc.dead ? 'Discordとの接続が切れました。一度閉じて、もう一度起動してください' : names.length ? `${names.slice(0, 3).join('、')}${names.length > 3 ? 'など' + names.length + 'サーバー' : ''}の${r.ok}チャンネルを読み取りました${ng ? `（${ng}個は読めませんでした）` : ''}` : `${ng}個は読めませんでした`);
 }
+let here = false;
 /** 起動したチャンネルに自分が転送・投稿したものを、入口として登録する。 */
 async function pickHere(again) {
   if (run) return again && toast(BUSY);
   if (!dc.channel || !dc.guild) return again && toast('自分用サーバーのチャンネルから起動すると使えます');
   const got = new Map();
   try {
-    const d = await dc.call('GET_CHANNEL', { channel_id: dc.channel }, 12000);
+    const get = () => dc.call('GET_CHANNEL', { channel_id: dc.channel }, 12000); let d = await get();
+    if (here) { await sleep(GAP); d = await get().catch(() => d); } here = true;      // 2回目からは古い内容が先に返るので、もう一度聞く
     for (const m of d.messages || []) if (String((m.author || {}).id) === me) for (const x of refs({ ...m, guild_id: m.guild_id || dc.guild })) if (x.id !== dc.channel && !db.hide[x.id] && !db.ch.some(c => c.id === x.id)) got.set(x.id, x);
   } catch (e) { info.push('here ' + e.code + ' ' + e.message); return again && toast('読み取れませんでした'); }
+  if (run) return again && toast(BUSY);
   if (got.size) await learn([...got.values()]); else if (again) toast('新しく転送されたものはありません');
 }
 /** 貼られたリンク（チャンネル・投稿・招待）から登録する。 */
@@ -265,21 +272,25 @@ const at = () => run.n ? `読み取り中 ${run.i}/${run.n}　${run.name}` : run
 function progress() { run.p = el('p', { textContent: at() }); run.bar = el('progress', { max: run.n || 1, value: Math.max(0, run.i - 1) }); return el('div', { className: 'card', role: 'status' }, run.p, run.bar, btn('止める', () => { run.stop = true; })); }
 function tick() { if (run.p) { run.p.textContent = at(); run.bar.max = run.n || 1; run.bar.value = Math.max(0, run.i - 1); } }
 
-const picked = () => Object.keys(db.sv).length;
+const picked = () => Object.keys(db.sv).length, busy = () => run && !run.quiet;   // busy: 進み具合を画面に出して読んでいる
+function liveBox() {
+  const b = el('input', { type: 'checkbox', checked: db.live !== 0 }); b.addEventListener('change', () => { db.live = b.checked ? 1 : 0; save(); if (b.checked) refresh(); });
+  return el('label', { className: 'live' }, b, `自動更新（開いている間、${EVERY / 60e3}分ごと）`);
+}
 function viewSum() {
   const v = [], n = picked();
-  if (!n && !run) return [el('div', { className: 'card' }, el('p', {}, el('b', { textContent: 'まず、読みたいサーバーを選びます' })), el('p', { textContent: 'チェックを入れたサーバーの投稿から、予定・タスク・お知らせをまとめます。' }), btn('サーバーを選ぶ', () => { tab = 'sv'; draw(); }, 'main'))];
-  v.push(run ? progress() : el('div', { className: 'top' }, btn(`${n}サーバーを読み取る`, () => go(true), 'main'), el('p', { className: 'sub', textContent: db.at ? `前回 ${short(db.at)}・保存中の投稿 ${db.msg.length}件` : '' })));
-  const miss = run ? [] : lacking();
+  if (!n && !busy()) return [el('div', { className: 'card' }, el('p', {}, el('b', { textContent: 'まず、読みたいサーバーを選びます' })), el('p', { textContent: 'チェックを入れたサーバーの投稿から、予定・タスク・お知らせをまとめます。' }), btn('サーバーを選ぶ', () => { tab = 'sv'; draw(); }, 'main'))];
+  v.push(busy() ? progress() : el('div', { className: 'top' }, btn(`${n}サーバーを読み取る`, () => go(true), 'main'), el('p', { className: 'sub', textContent: db.at ? `前回 ${short(db.at)}・保存中の投稿 ${db.msg.length}件` : '' }), liveBox()));
+  const miss = busy() ? [] : lacking();
   if (miss.length) v.push(el('div', { className: 'card' }, el('p', { textContent: `${names(miss)}は、まだ読み始めていません。` }), btn('読み始める', () => { tab = 'sv'; draw(); scrollTo(0, 0); })));
-  if (!db.msg.length) return v.concat(el('p', { className: 'none', textContent: run || miss.length ? '' : db.at && db.ch.some(c => c.at) ? 'Discordから投稿が1件も返りませんでした。対象のチャンネルを一度開いてから、もう一度読み取ってください。変わらなければ「サーバー」→「データと診断」→「診断をコピー」の内容をClaudeに送ってください。' : 'まだ投稿がありません。「読み取る」を押してください。' }));
+  if (!db.msg.length) return v.concat(el('p', { className: 'none', textContent: busy() || miss.length ? '' : db.at && db.ch.some(c => c.at) ? 'Discordから投稿が1件も返りませんでした。対象のチャンネルを一度開いてから、もう一度読み取ってください。変わらなければ「サーバー」→「データと診断」→「診断をコピー」の内容をClaudeに送ってください。' : 'まだ投稿がありません。「読み取る」を押してください。' }));
   const cnt = count(), gs = Object.keys(db.sv).filter(g => cnt.get(g)); if (flt && !gs.includes(flt)) flt = '';
   if (gs.length > 1) v.push(el('div', { className: 'chips', 'aria-label': 'サーバーで絞り込む' }, ['', ...gs].map(g => el('button', { className: g === flt ? 'on' : '', 'aria-pressed': g === flt, textContent: g ? gname(g) : 'すべて', on: () => { flt = g; draw(); } }))));
   v.push(el('div', { className: 'chips' }, [7, 14, 30, 60].map(d => el('button', { className: d === days ? 'on' : '', 'aria-pressed': d === days, textContent: `${d}日`, on: () => { days = d; draw(); } }))));
   v.push(el('div', { className: 'card' }, el('p', { textContent: '下の一覧は自動の判定です。Claudeに渡すと、文脈まで読んで整理します。' }), btn(flt ? 'このサーバーだけコピーしてClaudeを開く' : 'コピーしてClaudeを開く', toClaude)));
   const a = items();
   v.push(...section('予定', a.up, 'これからの予定は見つかりませんでした'), ...section('タスク', a.task, 'タスクは見つかりませんでした'), ...section('お知らせ', a.info, 'お知らせは見つかりませんでした'));
-  if (a.old.length) v.push(el('details', {}, el('summary', { textContent: `過ぎた予定（${a.old.length}件）` }), el('div', { className: 'list' }, a.old.slice(0, 40).map(row))));
+  if (a.old.length) { const d = el('details', { open: opened.has('old') }, el('summary', { textContent: `過ぎた予定（${a.old.length}件）` }), el('div', { className: 'list' }, a.old.slice(0, 40).map(row))); d.addEventListener('toggle', () => { if (d.open) opened.add('old'); else opened.delete('old'); }); v.push(d); }
   return v;
 }
 const names = l => l.slice(0, 5).map(gname).join('、') + (l.length > 5 ? `など${l.length}サーバー` : '');
@@ -289,8 +300,8 @@ function count() { const g = new Map(db.ch.map(c => [c.id, c.gid])), n = new Map
 function viewSv() {
   const v = [], cnt = count(), miss = new Set(lacking()), ids = [...new Set([...guilds.keys(), ...db.ch.map(c => c.gid).filter(Boolean)])].sort((a, b) => !!db.sv[b] - !!db.sv[a] || gname(a).localeCompare(gname(b), 'ja'));      // 選んだものを上に
   const label = () => picked() ? `選んだ${picked()}サーバーを読み取る` : '読みたいサーバーにチェックを入れてください', main = btn(label(), () => go(true), 'main');
-  v.push(run ? progress() : el('div', { className: 'top' }, main));
-  if (miss.size && !run && (db.wide === 0 || bearer)) v.push(el('div', { className: 'card' }, el('p', {}, el('b', { textContent: 'あと少し: ' }), `${names([...miss])}は、どの投稿でもいいので1つ教えてください。`),
+  v.push(busy() ? progress() : el('div', { className: 'top' }, main));
+  if (miss.size && !busy() && (db.wide === 0 || bearer)) v.push(el('div', { className: 'card' }, el('p', {}, el('b', { textContent: 'あと少し: ' }), `${names([...miss])}は、どの投稿でもいいので1つ教えてください。`),
     el('ol', {}, ['そのサーバーの投稿を1つ長押しして「転送」', '送り先に、このアプリを起動したチャンネルを選んで送る', '全部送ったら、下のボタンを押す'].map(t => el('li', { textContent: t }))), btn('転送した分を登録', () => pickHere(true), 'main'), el('p', { className: 'sub', textContent: 'そのサーバーの中でリンクされているチャンネルを、自動でたどって読みます。' })));
   const say = g => { if (!db.sv[g]) return ''; const n = db.ch.filter(c => c.gid === g && c.on && !c.err && c.at).length; return n ? `${n}チャンネル・投稿${cnt.get(g) || 0}件` : miss.has(g) && (db.wide === 0 || bearer) ? '投稿を1つ転送してください' : 'まだ読んでいません'; };
   const rows = ids.map(g => {
@@ -318,7 +329,7 @@ function viewSv() {
   v.push(el('p', { className: 'sub', textContent: `1チャンネルにつき直近約30件を、1回に${MAX_RUN}チャンネルまで読みます。読むたびに貯まります。フォーラムとDMは読めません。` }),
     el('details', {}, el('summary', { textContent: 'データと診断' }), el('p', { className: 'sub', textContent: '投稿はこの端末のDiscord内にだけ保存され、60日で消えます。Claudeに渡るのは、コピーして貼り付けた分だけです。' }),
       el('p', { className: 'sub', textContent: `チャンネル一覧の許可: ${bearer ? 'あり' : db.wide === 0 ? 'なし（投稿からたどって読みます）' : 'まだ確認していません'}` }),
-      el('div', { className: 'act' }, bearer ? null : btn('一覧の許可を頼む', async () => { await askWide(true); draw(); }), btn('診断をコピー', () => copy(diag()).then(ok => toast(ok ? 'コピーしました（本文は含みません）' : 'コピーできませんでした'))), btn('すべて消す', e => { if (run) return toast(BUSY); const b = e.currentTarget; if (b.dataset.y) { db = { ...EMPTY(), sv: {}, ...(db.wide !== undefined && { wide: db.wide }) }; full.clear(); opened.clear(); flt = ''; save(); draw(); toast('消しました'); } else { b.dataset.y = 1; b.textContent = '本当に消す'; } }))));
+      el('div', { className: 'act' }, bearer ? null : btn('一覧の許可を頼む', async () => { await askWide(true); draw(); }), btn('診断をコピー', () => copy(diag()).then(ok => toast(ok ? 'コピーしました（本文は含みません）' : 'コピーできませんでした'))), btn('すべて消す', e => { if (run) return toast(BUSY); const b = e.currentTarget; if (b.dataset.y) { db = { ...EMPTY(), sv: {}, ...(db.wide !== undefined && { wide: db.wide }), ...(db.live !== undefined && { live: db.live }) }; full.clear(); opened.clear(); flt = ''; save(); draw(); toast('消しました'); } else { b.dataset.y = 1; b.textContent = '本当に消す'; } }))));
   return v;
 }
 function chRow(c) {
@@ -326,7 +337,7 @@ function chRow(c) {
   const r = el('div', { className: 'it' }, on, el('div', { className: 'tx' }, el('div', { className: 't', textContent: `#${c.name || '…' + c.id.slice(-4)}` }), el('div', { className: 'sub' + (c.err ? ' late' : ''), textContent: c.err || (c.at ? `${c.n || 0}件` : 'まだ読んでいません') })), btn('外す', () => { db.ch = db.ch.filter(x => x !== c); db.msg = db.msg.filter(m => m.cid !== c.id); db.hide[c.id] = 1; save(); r.remove(); }));
   return r;
 }
-const diag = () => JSON.stringify({ v: 2, app: dc.app, platform: dc.platform, state, err: err && [err.code, err.message], wide: [db.wide, !!bearer, db.wideErr], guilds: guilds.size, sv: Object.keys(db.sv).map(g => [g.slice(-4), full.has(g) ? 1 : 0, db.ch.filter(c => c.gid === g).length, db.ch.filter(c => c.gid === g && c.err).length]), ch: db.ch.slice(0, 60).map(c => [c.id.slice(-6), c.type, c.n, c.auto, c.err]), bad: Object.keys(db.bad).length, msg: db.msg.length, info: info.slice(-25) });
+const diag = () => JSON.stringify({ v: 3, live: db.live, at: db.at, app: dc.app, platform: dc.platform, state, err: err && [err.code, err.message], wide: [db.wide, !!bearer, db.wideErr], guilds: guilds.size, sv: Object.keys(db.sv).map(g => [g.slice(-4), full.has(g) ? 1 : 0, db.ch.filter(c => c.gid === g).length, db.ch.filter(c => c.gid === g && c.err).length]), ch: db.ch.slice(0, 60).map(c => [c.id.slice(-6), c.type, c.n, c.auto, c.err]), bad: Object.keys(db.bad).length, msg: db.msg.length, info: info.slice(-25) });
 
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch { /* 許可がない環境 */ }
@@ -352,10 +363,26 @@ function draw() {
 
 /** 起動時: 転送された分を登録し、前回から10分たっていれば選んだサーバーを読み直す。 */
 async function start() {
-  const old = Date.now() - db.at > 600e3, had = picked();
+  const old = db.live !== 0 && Date.now() - db.at > EVERY, had = picked();
   if (had && db.wide === undefined) await Promise.race([askWide(), sleep(25000)]);
   await pickHere(); draw();
   if (old && had && !run) { const r = await readServers(false); draw(); if (r.ok) toast('最新の投稿を読み取りました'); }
+  tried = old && had ? Date.now() : 0; setInterval(refresh, 30e3);
+  for (const [o, e] of [[document, 'visibilitychange'], [window, 'focus'], [window, 'pageshow']]) o.addEventListener(e, refresh);   // Discordに戻ってきたとき
+}
+let tried = 0, going = false;
+const typing = () => { const a = document.activeElement; return !!a && a.matches('textarea,input:not([type=checkbox])'); };
+/** 自動更新: 画面に出ている間だけ、10分ごとに裏で読み直す。見ている位置は動かさない。 */
+async function refresh() {
+  if (db.live === 0 || going || run || asking || dc.dead || document.hidden || typing() || !picked() || Date.now() - Math.max(db.at, tried) < EVERY) return;
+  going = true; tried = Date.now(); info = info.slice(-200);
+  try {
+    const had = new Set(db.msg.map(m => m.cid + m.id)); await pickHere(); if (run) return;
+    const r = await readServers(false, null, true), ch = new Map(db.ch.map(c => [c.id, c])), fresh = db.msg.filter(m => !had.has(m.cid + m.id) && ch.has(m.cid)), hit = fresh.filter(m => parsed(m, ch.get(m.cid)).length).length;
+    if (!r.quiet) draw(); else if (tab === 'sum') { const y = scrollY; draw(); scrollTo(0, y); }      // 「サーバー」タブは入力中かもしれないので描き直さない
+    if (dc.dead) toast('Discordとの接続が切れました。一度閉じて、もう一度起動してください', 60000);
+    else if (fresh.length) toast(`自動更新: 新しい投稿${fresh.length}件${hit ? `（予定・タスク・お知らせ ${hit}件）` : ''}`);
+  } finally { going = false; tried = Date.now(); }
 }
 
 (async () => {
