@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import io
 import time
+import zipfile
 
 import numpy as np
 import pandas as pd
@@ -27,7 +28,40 @@ CCYS = ["USD", "EUR", "GBP", "AUD", "NZD", "CAD", "CHF", "JPY"]
 BIS_AREA = {"USD": "US", "EUR": "XM", "GBP": "GB", "JPY": "JP", "AUD": "AU", "NZD": "NZ", "CAD": "CA", "CHF": "CH"}
 
 
+BULK_URL = "https://data.bis.org/static/bulk/WS_CBPOL_csv_col.zip"
+BULK_MAX_AGE_DAYS = 30  # older than this = too stale to carry forward
+
+
 # ------------------------------------------------------------------ data
+def _wide(long: pd.DataFrame) -> pd.DataFrame:
+    """Long frame (area, date, rate) -> daily rates per currency, forward-filled."""
+    inv = {v: k for k, v in BIS_AREA.items()}
+    long = long.assign(ccy=long["area"].map(inv))
+    wide = long.dropna(subset=["ccy"]).pivot_table(index="date", columns="ccy", values="rate", aggfunc="last").sort_index()
+    missing = [c for c in CCYS if c not in wide.columns]
+    if missing:
+        raise RuntimeError(f"BIS response lacks {missing}")
+    return wide[CCYS].ffill()
+
+
+def _parse_bis_bulk(data: bytes, start: str, today: pd.Timestamp) -> pd.DataFrame:
+    """BIS bulk zip (one row per series, one column per date) -> same frame as the API."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z, z.open(z.namelist()[0]) as f:
+        df = pd.read_csv(f, dtype=str, encoding="utf-8-sig")
+    code = lambda col: df[col].astype(str).str.split(":").str[0].str.strip()  # noqa: E731
+    df = df[(code("FREQ") == "D") & code("REF_AREA").isin(BIS_AREA.values())]
+    dates = [c for c in df.columns if len(c) == 10 and c[4] == "-" and c >= start]
+    long = df[["REF_AREA", *dates]].melt(id_vars="REF_AREA", var_name="date", value_name="rate")
+    long["area"] = long["REF_AREA"].str.split(":").str[0].str.strip()
+    long["rate"] = pd.to_numeric(long["rate"], errors="coerce") / 100.0
+    long = long.dropna(subset=["rate"])
+    last = long.groupby("area")["date"].max()
+    stale = last[last < (today - pd.Timedelta(days=BULK_MAX_AGE_DAYS)).strftime("%Y-%m-%d")]
+    if len(stale):
+        raise RuntimeError(f"BIS bulk file is stale: {stale.to_dict()}")
+    return _wide(long)
+
+
 def _parse_bis_csv(text: str) -> pd.DataFrame:
     df = pd.read_csv(io.StringIO(text))
     cols = {c.upper(): c for c in df.columns}
@@ -64,18 +98,21 @@ def fetch_policy_rates(start: str = "2000-01-01", retries: int = 3) -> pd.DataFr
             try:
                 resp = requests.get(url, params=params, headers={"User-Agent": "fx-paper-trader research", **headers}, timeout=60)
                 resp.raise_for_status()
-                long = _parse_bis_csv(resp.text)
-                inv = {v: k for k, v in BIS_AREA.items()}
-                long["ccy"] = long["area"].map(inv)
-                wide = long.dropna(subset=["ccy"]).pivot_table(index="date", columns="ccy", values="rate", aggfunc="last").sort_index()
-                missing = [c for c in CCYS if c not in wide.columns]
-                if missing:
-                    raise RuntimeError(f"BIS response lacks {missing}")
+                wide = _wide(_parse_bis_csv(resp.text))
                 print(f"[carry] BIS policy rates: {wide.index[0]}..{wide.index[-1]} via {url.split('/api/')[1][:40]}")
-                return wide[CCYS].ffill()
+                return wide
             except Exception as e:
                 errors.append(f"{url[:60]}: {e!r}"[:300])
                 time.sleep(3 * (i + 1))
+    # the API is down: BIS publishes the same dataset as a bulk file
+    try:
+        resp = requests.get(BULK_URL, headers={"User-Agent": "fx-paper-trader research"}, timeout=120)
+        resp.raise_for_status()
+        wide = _parse_bis_bulk(resp.content, start, pd.Timestamp.now(tz="UTC").tz_localize(None))
+        print(f"[carry] BIS policy rates from the BULK FILE (API failed): {wide.index[0]}..{wide.index[-1]}")
+        return wide
+    except Exception as e:
+        errors.append(f"bulk: {e!r}"[:300])
     raise RuntimeError("BIS fetch failed: " + " | ".join(errors[-3:]))
 
 
